@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Building2,
@@ -7,7 +7,6 @@ import {
   Hash,
   Mail,
   MapPin,
-  Phone,
   PlusCircle,
   RotateCcw,
   Save,
@@ -77,9 +76,14 @@ const INITIAL_FORM = {
   address: "",
 };
 
+const PHONE_REGEX = /^[6-9]\d{9}$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const GST_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/i;
+
 export const DirectEntryPage: React.FC = () => {
   const navigate = useNavigate();
   const toast = useToast();
+  const formRef = useRef<HTMLFormElement>(null);
 
   const [nextCode, setNextCode] = useState("JSA-14420");
   const [dropdownLoading, setDropdownLoading] = useState(true);
@@ -91,6 +95,7 @@ export const DirectEntryPage: React.FC = () => {
   const [submitMode, setSubmitMode] = useState<"exit" | "another">("exit");
   const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   const loadBootstrapData = async () => {
     setDropdownLoading(true);
@@ -120,11 +125,58 @@ export const DirectEntryPage: React.FC = () => {
     loadBootstrapData();
   }, []);
 
+  const getFieldError = (key: string, val: any): string => {
+    const str = typeof val === "string" ? val.trim() : val;
+
+    switch (key) {
+      case "businessOwnerName":
+        if (!str) return "Business Owner Name is required";
+        if (str.length < 2) return "Enter at least 2 characters";
+        return "";
+
+      case "whatsappNumber": {
+        const digits = String(str || "").replace(/\D/g, "");
+        if (!digits) return "WhatsApp Number is required";
+        if (!PHONE_REGEX.test(digits))
+          return "Enter a valid 10-digit Indian mobile number";
+        return "";
+      }
+
+      case "mobileNumber": {
+        const digits = String(str || "").replace(/\D/g, "");
+        if (digits && !PHONE_REGEX.test(digits))
+          return "Enter a valid 10-digit alternate mobile number";
+        return "";
+      }
+
+      case "email":
+        if (str && !EMAIL_REGEX.test(str)) return "Enter a valid email address";
+        return "";
+
+      case "designation":
+        if (!str) return "Please select a designation";
+        return "";
+
+      case "gstNumber":
+        if (str && !GST_REGEX.test(str))
+          return "Invalid 15-character GSTIN (e.g. 27AABCU9603R1ZM)";
+        return "";
+
+      default:
+        return "";
+    }
+  };
+
   const setField = (key: string, val: any) => {
     setForm((prev) => ({ ...prev, [key]: val }));
-    if (errors[key]) {
-      setErrors((prev) => ({ ...prev, [key]: "" }));
+    if (touched[key] || errors[key]) {
+      setErrors((prev) => ({ ...prev, [key]: getFieldError(key, val) }));
     }
+  };
+
+  const handleBlur = (key: string) => {
+    setTouched((prev) => ({ ...prev, [key]: true }));
+    setErrors((prev) => ({ ...prev, [key]: getFieldError(key, (form as any)[key]) }));
   };
 
   const bizCategoryOptions: SelectOption[] = useMemo(
@@ -154,48 +206,49 @@ export const DirectEntryPage: React.FC = () => {
     [tags]
   );
 
-  const isWhatsappValid = /^[0-9+\s-]{8,15}$/.test(form.whatsappNumber.trim());
+  const whatsappDigits = form.whatsappNumber.replace(/\D/g, "");
+  const isWhatsappValid = PHONE_REGEX.test(whatsappDigits);
 
-  const validate = () => {
+  const validateAll = () => {
+    const fieldsToCheck = [
+      "businessOwnerName",
+      "whatsappNumber",
+      "mobileNumber",
+      "email",
+      "designation",
+      "gstNumber",
+    ];
     const nextErrors: Record<string, string> = {};
+    const nextTouched: Record<string, boolean> = {};
 
-    if (!form.businessOwnerName.trim()) {
-      nextErrors.businessOwnerName = "Business Owner Name is required";
-    }
-    if (!form.whatsappNumber.trim()) {
-      nextErrors.whatsappNumber = "WhatsApp Number is required";
-    } else if (!isWhatsappValid) {
-      nextErrors.whatsappNumber = "Enter a valid 10-digit WhatsApp number";
-    }
-    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      nextErrors.email = "Invalid email address";
-    }
-    if (!form.designation) {
-      nextErrors.designation = "Designation is required";
-    }
-    if (
-      form.gstNumber.trim() &&
-      !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/i.test(
-        form.gstNumber.trim()
-      )
-    ) {
-      nextErrors.gstNumber = "Invalid 15-character GSTIN format";
+    for (const key of fieldsToCheck) {
+      nextTouched[key] = true;
+      const err = getFieldError(key, (form as any)[key]);
+      if (err) nextErrors[key] = err;
     }
 
+    setTouched((prev) => ({ ...prev, ...nextTouched }));
     setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+
+    if (Object.keys(nextErrors).length > 0) {
+      setTimeout(() => {
+        const firstInvalid = formRef.current?.querySelector('[aria-invalid="true"]');
+        firstInvalid?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 40);
+      return false;
+    }
+    return true;
   };
 
   const buildSanitizedPayload = () => ({
     source: form.source.trim() || undefined,
     businessOwnerName: form.businessOwnerName.trim(),
     email: form.email.trim() || undefined,
-    whatsappNumber: form.whatsappNumber.trim(),
-    mobileNumber: form.mobileNumber.trim() || undefined,
+    whatsappNumber: whatsappDigits,
+    mobileNumber: form.mobileNumber.replace(/\D/g, "") || undefined,
     companyName: form.companyName.trim() || undefined,
     designation: form.designation || undefined,
     descriptionOfBusiness: form.descriptionOfBusiness.trim() || undefined,
-    // Send undefined instead of "" so Mongoose ObjectId casting never fails
     businessCategory: form.businessCategory || undefined,
     annualTurnover: form.annualTurnover || undefined,
     category: form.category || undefined,
@@ -215,8 +268,8 @@ export const DirectEntryPage: React.FC = () => {
     mode: "exit" | "another" = submitMode
   ) => {
     if (e) e.preventDefault();
-    if (!validate()) {
-      toast.error("Please fix the highlighted fields.");
+    if (!validateAll()) {
+      toast.error("Please fix the highlighted fields below.");
       return;
     }
 
@@ -230,6 +283,7 @@ export const DirectEntryPage: React.FC = () => {
       if (mode === "another") {
         setForm(INITIAL_FORM);
         setErrors({});
+        setTouched({});
         await loadBootstrapData();
       } else {
         navigate("/leads");
@@ -250,7 +304,7 @@ export const DirectEntryPage: React.FC = () => {
       <PageHeader
         eyebrow="Lead Ingestion"
         title="Direct Entry Form"
-        description="Structured lead capture with auto-generated sequential JSA code & live validation"
+        description="Structured lead capture with auto-generated sequential JSA code & inline validation"
         actions={
           <div className="flex items-center gap-2">
             <div className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#10B981]/30 bg-[#10B981]/10 px-3.5 py-1.5 font-mono text-xs font-bold text-[#059669] dark:text-[#34D399]">
@@ -271,8 +325,18 @@ export const DirectEntryPage: React.FC = () => {
       />
 
       <form
+        ref={formRef}
+        noValidate
+        onKeyDown={(e) => {
+          if (
+            e.key === "Enter" &&
+            (e.target as HTMLElement).tagName !== "TEXTAREA"
+          ) {
+            e.preventDefault();
+          }
+        }}
         onSubmit={(e) => handleSubmit(e, "exit")}
-        className="max-w-5xl flex flex-col gap-5"
+        className="flex flex-col gap-5 pb-4"
       >
         {/* SECTION 01: IDENTITY & PRIMARY CONTACT */}
         <div className={`${COMMON_UI.bentoCard} p-6`}>
@@ -309,9 +373,11 @@ export const DirectEntryPage: React.FC = () => {
               leftIcon={<User size={14} />}
               value={form.businessOwnerName}
               onChange={(e) => setField("businessOwnerName", e.target.value)}
+              onBlur={() => handleBlur("businessOwnerName")}
               error={errors.businessOwnerName}
               rightElement={
-                form.businessOwnerName.trim().length > 2 ? (
+                form.businessOwnerName.trim().length >= 2 &&
+                  !errors.businessOwnerName ? (
                   <CheckCircle2 size={15} className="text-[#10B981]" />
                 ) : undefined
               }
@@ -319,22 +385,30 @@ export const DirectEntryPage: React.FC = () => {
 
             <CommonInput
               label="Email Address"
-              type="email"
+              type="text"
+              inputMode="email"
               placeholder="owner@company.com"
               leftIcon={<Mail size={14} />}
               clearable
               value={form.email}
               onChange={(e) => setField("email", e.target.value)}
+              onBlur={() => handleBlur("email")}
               error={errors.email}
             />
 
             <CommonInput
               label="WhatsApp Number"
               required
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
               prefixText="+91"
-              placeholder="e.g. 9625222601"
+              placeholder="10-digit WhatsApp number"
               value={form.whatsappNumber}
-              onChange={(e) => setField("whatsappNumber", e.target.value)}
+              onChange={(e) =>
+                setField("whatsappNumber", e.target.value.replace(/\D/g, "").slice(0, 10))
+              }
+              onBlur={() => handleBlur("whatsappNumber")}
               error={errors.whatsappNumber}
               rightElement={
                 isWhatsappValid ? (
@@ -345,11 +419,18 @@ export const DirectEntryPage: React.FC = () => {
 
             <CommonInput
               label="Alternate Mobile"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
               prefixText="+91"
-              placeholder="Alternate contact"
+              placeholder="Alternate 10-digit number"
               clearable
               value={form.mobileNumber}
-              onChange={(e) => setField("mobileNumber", e.target.value)}
+              onChange={(e) =>
+                setField("mobileNumber", e.target.value.replace(/\D/g, "").slice(0, 10))
+              }
+              onBlur={() => handleBlur("mobileNumber")}
+              error={errors.mobileNumber}
             />
           </div>
         </div>
@@ -375,7 +456,11 @@ export const DirectEntryPage: React.FC = () => {
               required
               placeholder="Select designation..."
               value={form.designation}
-              onChange={(val) => setField("designation", val)}
+              onChange={(val) => {
+                setTouched((prev) => ({ ...prev, designation: true }));
+                setField("designation", val);
+              }}
+              onBlur={() => handleBlur("designation")}
               options={DESIGNATION_OPTIONS}
               error={errors.designation}
             />
@@ -468,6 +553,7 @@ export const DirectEntryPage: React.FC = () => {
               maxLength={15}
               value={form.gstNumber}
               onChange={(e) => setField("gstNumber", e.target.value.toUpperCase())}
+              onBlur={() => handleBlur("gstNumber")}
               error={errors.gstNumber}
             />
 
@@ -498,15 +584,16 @@ export const DirectEntryPage: React.FC = () => {
           </div>
         </div>
 
-        {/* STICKY / BOTTOM ACTION BAR */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        {/* STICKY FLOATING ACTION BAR */}
+        <div className="sticky bottom-4 z-30 mt-2 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)]/90 backdrop-blur-xl px-5 py-3.5 shadow-[0_-8px_30px_-10px_rgba(17,24,39,0.16)] flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => {
               setForm(INITIAL_FORM);
               setErrors({});
+              setTouched({});
             }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-[var(--bg-subtle)] px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)] cursor-pointer transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/70 hover:bg-[var(--bg-subtle)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] cursor-pointer transition-colors"
           >
             <RotateCcw size={13} />
             <span>Reset Form</span>
@@ -516,7 +603,7 @@ export const DirectEntryPage: React.FC = () => {
             <button
               type="button"
               onClick={() => navigate("/leads")}
-              className={`${COMMON_UI.pillBtnGhost} px-5 py-2.5 text-xs`}
+              className={`${COMMON_UI.pillBtnGhost} px-5 py-2 text-xs`}
             >
               Cancel
             </button>
@@ -528,7 +615,7 @@ export const DirectEntryPage: React.FC = () => {
                 setSubmitMode("another");
                 handleSubmit(undefined, "another");
               }}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#10B981]/35 bg-[#10B981]/10 hover:bg-[#10B981]/20 px-5 py-2.5 text-xs font-bold text-[#059669] dark:text-[#34D399] transition-all cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#10B981]/35 bg-[#10B981]/10 hover:bg-[#10B981]/20 px-5 py-2 text-xs font-bold text-[#059669] dark:text-[#34D399] transition-all cursor-pointer disabled:opacity-50"
             >
               <PlusCircle size={14} />
               <span>Save & Add Another</span>
@@ -538,7 +625,7 @@ export const DirectEntryPage: React.FC = () => {
               type="submit"
               disabled={submitting}
               onClick={() => setSubmitMode("exit")}
-              className={`${COMMON_UI.pillBtnPrimary} px-6 py-2.5 text-xs`}
+              className={`${COMMON_UI.pillBtnPrimary} px-6 py-2 text-xs shadow-[0_4px_14px_rgba(16,185,129,0.35)]`}
             >
               <Save size={14} />
               <span>

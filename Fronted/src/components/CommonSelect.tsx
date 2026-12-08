@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, Loader2, Search, X } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Loader2, Search, X } from "lucide-react";
 
 export interface SelectOption<T = any> {
     label: string;
@@ -23,8 +23,8 @@ interface CommonSelectBaseProps<T = any> {
     loading?: boolean;
     searchable?: boolean;
     searchPlaceholder?: string;
-    /** Optional callback for server-side / async option filtering */
     onSearchChange?: (query: string) => void;
+    onBlur?: () => void;
     clearable?: boolean;
     icon?: React.ReactNode;
     size?: "sm" | "md";
@@ -64,6 +64,7 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
         searchable = true,
         searchPlaceholder = "Search...",
         onSearchChange,
+        onBlur,
         clearable = true,
         icon,
         size = "md",
@@ -85,18 +86,19 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
     const [highlightedIdx, setHighlightedIdx] = useState(0);
     const [openUpward, setOpenUpward] = useState(false);
 
-    // Close on outside click
     useEffect(() => {
         const handleOutside = (e: MouseEvent) => {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-                setOpen(false);
+                if (open) {
+                    setOpen(false);
+                    onBlur?.();
+                }
             }
         };
         document.addEventListener("mousedown", handleOutside);
         return () => document.removeEventListener("mousedown", handleOutside);
-    }, []);
+    }, [open, onBlur]);
 
-    // Auto-detect viewport space to flip menu upward if near bottom
     useEffect(() => {
         if (!open) {
             setQuery("");
@@ -146,7 +148,11 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
         if (isMultiple) {
             return (props.value || []).some((v) => String(v) === String(opt.value));
         }
-        return props.value !== null && props.value !== undefined && String(props.value) === String(opt.value);
+        return (
+            props.value !== null &&
+            props.value !== undefined &&
+            String(props.value) === String(opt.value)
+        );
     };
 
     const handleSelectOption = (opt: SelectOption<T>) => {
@@ -203,6 +209,7 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
         if (e.key === "Escape") {
             e.preventDefault();
             setOpen(false);
+            onBlur?.();
         } else if (e.key === "ArrowDown") {
             e.preventDefault();
             setHighlightedIdx((prev) =>
@@ -247,22 +254,35 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
                 role="combobox"
                 aria-expanded={open}
                 aria-haspopup="listbox"
+                aria-invalid={Boolean(error)}
                 tabIndex={disabled ? -1 : 0}
                 onKeyDown={handleKeyDown}
-                onClick={() => !disabled && setOpen((o) => !o)}
+                onClick={() => {
+                    if (disabled) return;
+                    if (open) {
+                        setOpen(false);
+                        onBlur?.();
+                    } else {
+                        setOpen(true);
+                    }
+                }}
                 className={`group flex items-center justify-between gap-2 border transition-all select-none outline-none ${sizeClasses} ${shapeClasses} ${disabled
-                        ? "opacity-55 cursor-not-allowed bg-[var(--bg-subtle)]/50 border-[var(--border-color)]"
-                        : open
-                            ? "cursor-pointer bg-[var(--bg-card)] border-[#10B981] ring-2 ring-[#10B981]/18 shadow-xs"
-                            : error
-                                ? "cursor-pointer bg-[var(--bg-subtle)]/75 border-rose-500 ring-2 ring-rose-500/15"
-                                : "cursor-pointer bg-[var(--bg-subtle)]/80 hover:bg-[var(--bg-card)] border-[var(--border-color)] hover:border-[#10B981]/50"
+                    ? "opacity-55 cursor-not-allowed bg-[var(--bg-subtle)]/50 border-[var(--border-color)]"
+                    : open
+                        ? "cursor-pointer bg-[var(--bg-card)] border-[#10B981] ring-2 ring-[#10B981]/18 shadow-xs"
+                        : error
+                            ? "cursor-pointer bg-rose-500/[0.04] border-rose-500 ring-2 ring-rose-500/15"
+                            : "cursor-pointer bg-[var(--bg-subtle)]/80 hover:bg-[var(--bg-card)] border-[var(--border-color)] hover:border-[#10B981]/50"
                     }`}
             >
-                {/* Left: Optional Icon + Selected Display / Placeholder */}
                 <div className="flex items-center gap-2 flex-1 min-w-0 flex-wrap">
                     {icon && (
-                        <span className="text-[var(--text-muted)] group-hover:text-[#10B981] transition-colors shrink-0">
+                        <span
+                            className={`transition-colors shrink-0 ${error
+                                ? "text-rose-500"
+                                : "text-[var(--text-muted)] group-hover:text-[#10B981]"
+                                }`}
+                        >
                             {icon}
                         </span>
                     )}
@@ -313,7 +333,6 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
                     )}
                 </div>
 
-                {/* Right: Loader / Clear Button / Animated Chevron */}
                 <div className="flex items-center gap-1.5 shrink-0">
                     {loading && <Loader2 size={14} className="animate-spin text-[#10B981]" />}
 
@@ -336,14 +355,31 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
                 </div>
             </div>
 
-            {/* Helper / Error Text */}
-            {error ? (
-                <p className="mt-1 text-[11.5px] font-medium text-rose-500 m-0">{error}</p>
-            ) : helperText ? (
-                <p className="mt-1 text-[11px] text-[var(--text-muted)] m-0">{helperText}</p>
-            ) : null}
+            {/* Animated Validation Error / Helper Text */}
+            <AnimatePresence mode="wait">
+                {error ? (
+                    <motion.p
+                        key="error"
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.15 }}
+                        className="mt-1.5 flex items-center gap-1 text-[11.5px] font-semibold text-rose-500 m-0"
+                    >
+                        <AlertCircle size={12} className="shrink-0" />
+                        <span>{error}</span>
+                    </motion.p>
+                ) : helperText ? (
+                    <p
+                        key="helper"
+                        className="mt-1 text-[11px] text-[var(--text-muted)] m-0"
+                    >
+                        {helperText}
+                    </p>
+                ) : null}
+            </AnimatePresence>
 
-            {/* Floating Animated Dropdown Menu */}
+            {/* Floating Dropdown Menu */}
             <AnimatePresence>
                 {open && (
                     <motion.div
@@ -354,7 +390,6 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
                         className={`absolute left-0 right-0 z-50 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)]/98 backdrop-blur-xl shadow-[0_18px_45px_-10px_rgba(17,24,39,0.2)] overflow-hidden ${openUpward ? "bottom-full mb-2" : "top-full mt-2"
                             }`}
                     >
-                        {/* Optional Search Input */}
                         {searchable && (
                             <div className="p-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)]/40">
                                 <div className="relative">
@@ -379,7 +414,6 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
                             </div>
                         )}
 
-                        {/* Options List */}
                         <div
                             role="listbox"
                             style={{ maxHeight: maxMenuHeight }}
@@ -412,8 +446,8 @@ export function CommonSelect<T = any>(props: CommonSelectProps<T>) {
                                                 handleSelectOption(opt);
                                             }}
                                             className={`relative w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-left text-xs transition-colors ${opt.disabled
-                                                    ? "opacity-40 cursor-not-allowed"
-                                                    : "cursor-pointer"
+                                                ? "opacity-40 cursor-not-allowed"
+                                                : "cursor-pointer"
                                                 } ${selected
                                                     ? "bg-[#10B981]/14 text-[#059669] dark:text-[#34D399] font-bold"
                                                     : highlighted

@@ -1,12 +1,15 @@
 import React, { useId } from "react";
-import { Calendar, X } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { AlertCircle, Calendar, X } from "lucide-react";
 
 export interface CommonDateInputProps {
     label?: string;
     required?: boolean;
     error?: string;
+    helperText?: string;
     value: string;
     onChange: (val: string) => void;
+    onBlur?: () => void;
     type?: "date" | "datetime-local" | "month";
     min?: string;
     max?: string;
@@ -21,8 +24,10 @@ export const CommonDateInput: React.FC<CommonDateInputProps> = ({
     label,
     required,
     error,
+    helperText,
     value,
     onChange,
+    onBlur,
     type = "date",
     min,
     max,
@@ -52,13 +57,16 @@ export const CommonDateInput: React.FC<CommonDateInputProps> = ({
                 className={`group flex items-center gap-2 border transition-all ${sizeClasses} ${shapeClasses} ${disabled
                         ? "opacity-55 cursor-not-allowed bg-[var(--bg-subtle)]/50 border-[var(--border-color)]"
                         : error
-                            ? "bg-[var(--bg-subtle)]/75 border-rose-500 ring-2 ring-rose-500/15"
+                            ? "bg-rose-500/[0.04] border-rose-500 ring-2 ring-rose-500/15"
                             : "bg-[var(--bg-subtle)]/80 focus-within:bg-[var(--bg-card)] border-[var(--border-color)] hover:border-[#10B981]/50 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/18"
                     }`}
             >
                 <Calendar
                     size={14}
-                    className="text-[var(--text-muted)] group-focus-within:text-[#10B981] transition-colors shrink-0"
+                    className={`transition-colors shrink-0 ${error
+                            ? "text-rose-500"
+                            : "text-[var(--text-muted)] group-focus-within:text-[#10B981]"
+                        }`}
                 />
 
                 <input
@@ -68,6 +76,8 @@ export const CommonDateInput: React.FC<CommonDateInputProps> = ({
                     min={min}
                     max={max}
                     disabled={disabled}
+                    aria-invalid={Boolean(error)}
+                    onBlur={onBlur}
                     onChange={(e) => onChange(e.target.value)}
                     className="w-full bg-transparent font-medium text-[var(--text-primary)] outline-none cursor-pointer disabled:cursor-not-allowed"
                 />
@@ -84,9 +94,28 @@ export const CommonDateInput: React.FC<CommonDateInputProps> = ({
                 )}
             </div>
 
-            {error && (
-                <p className="mt-1 text-[11.5px] font-medium text-rose-500 m-0">{error}</p>
-            )}
+            <AnimatePresence mode="wait">
+                {error ? (
+                    <motion.p
+                        key="error"
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.15 }}
+                        className="mt-1.5 flex items-center gap-1 text-[11.5px] font-semibold text-rose-500 m-0"
+                    >
+                        <AlertCircle size={12} className="shrink-0" />
+                        <span>{error}</span>
+                    </motion.p>
+                ) : helperText ? (
+                    <p
+                        key="helper"
+                        className="mt-1 text-[11px] text-[var(--text-muted)] m-0"
+                    >
+                        {helperText}
+                    </p>
+                ) : null}
+            </AnimatePresence>
         </div>
     );
 };

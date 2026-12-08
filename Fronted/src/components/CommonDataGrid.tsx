@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Check,
@@ -89,42 +89,86 @@ export function CommonDataGrid<T extends Record<string, any>>({
   tableHeight = "calc(100vh - 335px)",
 }: CommonDataGridProps<T>) {
   const storageKey = `jsa_crm_grid_${gridId}`;
+
   const defaultOrder = useMemo(() => columns.map((c) => c.key), [columns]);
+  const defaultOrderSignature = defaultOrder.join("|");
+
   const defaultHidden = useMemo(
     () => columns.filter((c) => c.defaultVisible === false).map((c) => c.key),
     [columns]
   );
+
   const defaultPinned = useMemo(
     () => columns.filter((c) => c.pinned).map((c) => c.key),
     [columns]
   );
 
-  const [prefs, setPrefs] = useState<GridPrefs>(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        const set = new Set(parsed.order || []);
-        return {
-          order: [
-            ...(parsed.order || []).filter((k: string) => defaultOrder.includes(k)),
-            ...defaultOrder.filter((k) => !set.has(k)),
-          ],
-          hiddenKeys: parsed.hiddenKeys || defaultHidden,
-          pinnedKeys: parsed.pinnedKeys || defaultPinned,
-          density: parsed.density || "comfortable",
-        };
+  const readPrefsFromStorage = useCallback(
+    (key: string): GridPrefs => {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const savedOrder: string[] = Array.isArray(parsed.order) ? parsed.order : [];
+
+          if (defaultOrder.length === 0) {
+            return {
+              order: savedOrder,
+              hiddenKeys: Array.isArray(parsed.hiddenKeys) ? parsed.hiddenKeys : defaultHidden,
+              pinnedKeys: Array.isArray(parsed.pinnedKeys) ? parsed.pinnedKeys : defaultPinned,
+              density: parsed.density === "compact" ? "compact" : "comfortable",
+            };
+          }
+
+          const savedSet = new Set(savedOrder);
+          const validSavedOrder = savedOrder.filter((k) => defaultOrder.includes(k));
+          const newCols = defaultOrder.filter((k) => !savedSet.has(k));
+
+          return {
+            order: [...validSavedOrder, ...newCols],
+            hiddenKeys: Array.isArray(parsed.hiddenKeys)
+              ? parsed.hiddenKeys.filter((k: string) => defaultOrder.includes(k))
+              : defaultHidden,
+            pinnedKeys: Array.isArray(parsed.pinnedKeys)
+              ? parsed.pinnedKeys.filter((k: string) => defaultOrder.includes(k))
+              : defaultPinned,
+            density: parsed.density === "compact" ? "compact" : "comfortable",
+          };
+        }
+      } catch {
+        // Ignore corrupted localStorage JSON and fallback to defaults
       }
+
+      return {
+        order: defaultOrder,
+        hiddenKeys: defaultHidden,
+        pinnedKeys: defaultPinned,
+        density: "comfortable",
+      };
+    },
+    [defaultOrder, defaultHidden, defaultPinned]
+  );
+
+  const [prefs, setPrefs] = useState<GridPrefs>(() => readPrefsFromStorage(storageKey));
+  const loadedGridRef = useRef<string>(storageKey);
+
+  // Sync prefs safely when switching between different tables (gridId) or when columns load async
+  useEffect(() => {
+    const freshPrefs = readPrefsFromStorage(storageKey);
+    loadedGridRef.current = storageKey;
+    setPrefs(freshPrefs);
+  }, [storageKey, defaultOrderSignature, readPrefsFromStorage]);
+
+  // Persist prefs ONLY when active grid matches loaded grid and columns are ready
+  useEffect(() => {
+    if (loadedGridRef.current !== storageKey) return;
+    if (columns.length === 0) return;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(prefs));
     } catch {
-      // ignore
+      // Ignore quota exceeded errors
     }
-    return {
-      order: defaultOrder,
-      hiddenKeys: defaultHidden,
-      pinnedKeys: defaultPinned,
-      density: "comfortable",
-    };
-  });
+  }, [prefs, storageKey, columns.length]);
 
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [colSearch, setColSearch] = useState("");
@@ -163,10 +207,6 @@ export function CommonDataGrid<T extends Record<string, any>>({
   }, [activePage]);
 
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(prefs));
-  }, [prefs, storageKey]);
-
-  useEffect(() => {
     if (!isServerPaginated) {
       setClientPage(1);
     }
@@ -187,12 +227,14 @@ export function CommonDataGrid<T extends Record<string, any>>({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
   const prevPageRef = useRef<number>(activePage);
   const pageDirection = activePage >= prevPageRef.current ? 1 : -1;
 
   useEffect(() => {
     prevPageRef.current = activePage;
   }, [activePage]);
+
   const handlePageChange = (newPage: number) => {
     const clamped = Math.max(1, Math.min(activeTotalPages, newPage));
     if (isServerPaginated) {
@@ -211,50 +253,69 @@ export function CommonDataGrid<T extends Record<string, any>>({
     }
   };
 
-  const reorderColumns = (fromKey: string, toKey: string) => {
+  const reorderColumns = useCallback((fromKey: string, toKey: string) => {
     if (!fromKey || !toKey || fromKey === toKey) return;
     setPrefs((prev) => {
       const next = [...prev.order];
       const fromIdx = next.indexOf(fromKey);
       const toIdx = next.indexOf(toKey);
       if (fromIdx === -1 || toIdx === -1) return prev;
+
       const [item] = next.splice(fromIdx, 1);
       next.splice(toIdx, 0, item);
-      return { ...prev, order: next };
-    });
-  };
 
-  const toggleVisibility = (key: string) => {
+      // Sync pin state with target drop zone so pinned columns don't override user drag order
+      const isTargetPinned = prev.pinnedKeys.includes(toKey);
+      let nextPinned = prev.pinnedKeys.filter((k) => k !== fromKey);
+      if (isTargetPinned) {
+        nextPinned = [...nextPinned, fromKey];
+      }
+
+      return { ...prev, order: next, pinnedKeys: nextPinned };
+    });
+  }, []);
+
+  const toggleVisibility = useCallback((key: string) => {
     setPrefs((prev) => ({
       ...prev,
       hiddenKeys: prev.hiddenKeys.includes(key)
         ? prev.hiddenKeys.filter((k) => k !== key)
         : [...prev.hiddenKeys, key],
     }));
-  };
+  }, []);
 
-  const togglePin = (key: string) => {
+  const togglePin = useCallback((key: string) => {
     setPrefs((prev) => ({
       ...prev,
       pinnedKeys: prev.pinnedKeys.includes(key)
         ? prev.pinnedKeys.filter((k) => k !== key)
         : [...prev.pinnedKeys, key],
     }));
-  };
+  }, []);
 
-  const resetPrefs = () => {
-    setPrefs({
+  const resetPrefs = useCallback(() => {
+    const defaults: GridPrefs = {
       order: defaultOrder,
       hiddenKeys: defaultHidden,
       pinnedKeys: defaultPinned,
       density: "comfortable",
-    });
-    localStorage.removeItem(storageKey);
-  };
+    };
+    setPrefs(defaults);
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {
+      // ignore
+    }
+  }, [defaultOrder, defaultHidden, defaultPinned, storageKey]);
 
   const orderedColumns = useMemo(() => {
     const map = new Map(columns.map((c) => [c.key, c]));
-    return prefs.order.map((k) => map.get(k)).filter(Boolean) as GridColumn<T>[];
+    const ordered = prefs.order.map((k) => map.get(k)).filter(Boolean) as GridColumn<T>[];
+    // Safety fallback if prefs.order hasn't caught up to newly passed columns yet
+    if (ordered.length === 0 && columns.length > 0) {
+      return columns;
+    }
+    return ordered;
   }, [columns, prefs.order]);
 
   const visibleColumns = useMemo(() => {
@@ -264,7 +325,7 @@ export function CommonDataGrid<T extends Record<string, any>>({
     const pinned = visible.filter((c) => prefs.pinnedKeys.includes(c.key));
     const unpinned = visible.filter((c) => !prefs.pinnedKeys.includes(c.key));
     return [...pinned, ...unpinned];
-  }, [orderedColumns, prefs]);
+  }, [orderedColumns, prefs.hiddenKeys, prefs.pinnedKeys]);
 
   const stickyLeftOffsets = useMemo(() => {
     const offsets: Record<string, number> = {};
@@ -544,7 +605,7 @@ export function CommonDataGrid<T extends Record<string, any>>({
         </div>
       </div>
 
-      {/* Fixed-Height Scrollable Table Container (Parent never resizes) */}
+      {/* Fixed-Height Scrollable Table Container */}
       <div
         style={{ height: tableHeight, minHeight: "340px" }}
         className="w-full overflow-auto rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-[0_2px_12px_-2px_rgba(16,185,129,0.06)] flex flex-col justify-between"
@@ -646,10 +707,9 @@ export function CommonDataGrid<T extends Record<string, any>>({
               </tr>
             ) : (
               paginatedRows.map((row, rowIdx) => {
-                const id = String(row[rowKey] || rowIdx);
+                const id = String(row[rowKey] ?? rowIdx);
                 const isSelected = selectedIds.includes(id);
                 const isEven = rowIdx % 2 === 1;
-                // Pass 0-based page-relative index so callers using (meta.page - 1) * meta.limit + idx + 1 never double-count
                 const rowIndex = rowIdx;
                 const serialNumber = (activePage - 1) * activeLimit + rowIdx + 1;
 
@@ -711,7 +771,6 @@ export function CommonDataGrid<T extends Record<string, any>>({
                                 : ""
                             }`}
                         >
-                          {/* Subtle emerald edge bar on row hover */}
                           {colIdx === 0 && !enableSelection && (
                             <span className="pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#10B981] opacity-0 group-hover:opacity-100 transition-opacity duration-150" />
                           )}
@@ -727,10 +786,9 @@ export function CommonDataGrid<T extends Record<string, any>>({
         </table>
       </div>
 
-      {/* Fixed-Position Pill Pagination Bar with Water-Drop & Odometer */}
+      {/* Fixed-Position Pill Pagination Bar */}
       {!hidePagination && activeTotal > 0 && (
         <div className="flex flex-col lg:flex-row items-center justify-between gap-3.5 pt-3 border-t border-[var(--border-color)] shrink-0">
-          {/* Left: Animated Summary Badge + Custom Rows-Per-Page Dropdown */}
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 text-xs">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)]/90 border border-[var(--border-color)] px-3.5 py-1.5 text-[var(--text-secondary)] overflow-hidden">
               <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
@@ -809,7 +867,6 @@ export function CommonDataGrid<T extends Record<string, any>>({
             )}
           </div>
 
-          {/* Right: Pill Page Navigation + Quick Page Jump */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <div className="inline-flex items-center gap-1">
               <button
@@ -832,7 +889,6 @@ export function CommonDataGrid<T extends Record<string, any>>({
                 <ChevronLeft size={14} />
               </button>
 
-              {/* Grouped Pill Track with Water-Drop Liquid Glide + Splash Ripple */}
               <div className="relative inline-flex items-center gap-1 rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/75 p-1 mx-0.5">
                 {getPageNumbers().map((item, idx) =>
                   item === "..." ? (
@@ -854,7 +910,6 @@ export function CommonDataGrid<T extends Record<string, any>>({
                     >
                       {activePage === item && (
                         <>
-                          {/* Expanding Water-Drop Splash Ring on Landing */}
                           <motion.span
                             key={`splash-${activePage}`}
                             initial={{ scale: 0.75, opacity: 0.65 }}
@@ -863,7 +918,6 @@ export function CommonDataGrid<T extends Record<string, any>>({
                             className="pointer-events-none absolute inset-0 rounded-full border border-[#10B981]"
                           />
 
-                          {/* Gliding Liquid Droplet Pill */}
                           <motion.span
                             layoutId={`jsa_water_drop_${gridId}`}
                             transition={{
@@ -914,7 +968,6 @@ export function CommonDataGrid<T extends Record<string, any>>({
               </button>
             </div>
 
-            {/* Quick Page Jump */}
             {showQuickJump && activeTotalPages > 1 && (
               <form
                 onSubmit={handleQuickJump}

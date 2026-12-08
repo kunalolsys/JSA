@@ -1,13 +1,14 @@
 import React from "react";
-import { motion } from "framer-motion";
-import { Check } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { AlertCircle, Check } from "lucide-react";
 
-/* 1. SPRING SWITCH TOGGLE (Active/Inactive, Notifications, Auto-Sync) */
+/* 1. SPRING SWITCH TOGGLE */
 interface CommonSwitchProps {
     checked: boolean;
     onChange: (checked: boolean) => void;
     label?: string;
     description?: string;
+    error?: string;
     disabled?: boolean;
 }
 
@@ -16,52 +17,73 @@ export const CommonSwitch: React.FC<CommonSwitchProps> = ({
     onChange,
     label,
     description,
+    error,
     disabled = false,
 }) => (
-    <label
-        className={`inline-flex items-center justify-between gap-3 select-none ${disabled ? "opacity-55 cursor-not-allowed" : "cursor-pointer"
-            }`}
-    >
-        {(label || description) && (
-            <div className="min-w-0">
-                {label && (
-                    <div className="text-xs font-bold text-[var(--text-primary)]">{label}</div>
-                )}
-                {description && (
-                    <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                        {description}
-                    </div>
-                )}
-            </div>
-        )}
-
-        <button
-            type="button"
-            role="switch"
-            aria-checked={checked}
-            disabled={disabled}
-            onClick={() => !disabled && onChange(!checked)}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${checked
-                    ? "bg-[#10B981] shadow-[0_2px_8px_rgba(16,185,129,0.4)]"
-                    : "bg-[var(--bg-subtle)] border border-[var(--border-color)]"
+    <div>
+        <label
+            className={`inline-flex items-center justify-between gap-3 select-none ${disabled ? "opacity-55 cursor-not-allowed" : "cursor-pointer"
                 }`}
         >
-            <motion.span
-                layout
-                transition={{ type: "spring", stiffness: 500, damping: 32 }}
-                className={`h-5 w-5 rounded-full bg-white shadow-sm ${checked ? "translate-x-5" : "translate-x-0"
+            {(label || description) && (
+                <div className="min-w-0">
+                    {label && (
+                        <div className="text-xs font-bold text-[var(--text-primary)]">{label}</div>
+                    )}
+                    {description && (
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                            {description}
+                        </div>
+                    )}
+                </div>
+            )}
+
+            <button
+                type="button"
+                role="switch"
+                aria-checked={checked}
+                aria-invalid={Boolean(error)}
+                disabled={disabled}
+                onClick={() => !disabled && onChange(!checked)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer ${checked
+                        ? "bg-[#10B981] shadow-[0_2px_8px_rgba(16,185,129,0.4)]"
+                        : error
+                            ? "bg-rose-500/10 border border-rose-500"
+                            : "bg-[var(--bg-subtle)] border border-[var(--border-color)]"
                     }`}
-            />
-        </button>
-    </label>
+            >
+                <motion.span
+                    layout
+                    transition={{ type: "spring", stiffness: 500, damping: 32 }}
+                    className={`h-5 w-5 rounded-full bg-white shadow-sm ${checked ? "translate-x-5" : "translate-x-0"
+                        }`}
+                />
+            </button>
+        </label>
+
+        <AnimatePresence>
+            {error && (
+                <motion.p
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    className="mt-1.5 flex items-center gap-1 text-[11.5px] font-semibold text-rose-500 m-0"
+                >
+                    <AlertCircle size={12} className="shrink-0" />
+                    <span>{error}</span>
+                </motion.p>
+            )}
+        </AnimatePresence>
+    </div>
 );
 
-/* 2. CUSTOM EMERALD CHECKBOX */
+/* 2. CUSTOM EMERALD CHECKBOX (With Validation Error Support) */
 interface CommonCheckboxProps {
     checked: boolean;
     onChange: (checked: boolean) => void;
     label?: string;
     description?: string;
+    error?: string;
     disabled?: boolean;
 }
 
@@ -70,44 +92,64 @@ export const CommonCheckbox: React.FC<CommonCheckboxProps> = ({
     onChange,
     label,
     description,
+    error,
     disabled = false,
 }) => (
-    <label
-        className={`inline-flex items-start gap-2.5 select-none ${disabled ? "opacity-55 cursor-not-allowed" : "cursor-pointer"
-            }`}
-    >
-        <button
-            type="button"
-            role="checkbox"
-            aria-checked={checked}
-            disabled={disabled}
-            onClick={() => !disabled && onChange(!checked)}
-            className={`mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-md border transition-all cursor-pointer ${checked
-                    ? "border-[#10B981] bg-[#10B981] text-white shadow-2xs"
-                    : "border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[#10B981]"
+    <div>
+        <label
+            className={`inline-flex items-start gap-2.5 select-none ${disabled ? "opacity-55 cursor-not-allowed" : "cursor-pointer"
                 }`}
         >
-            {checked && <Check size={12} strokeWidth={3} />}
-        </button>
+            <button
+                type="button"
+                role="checkbox"
+                aria-checked={checked}
+                aria-invalid={Boolean(error)}
+                disabled={disabled}
+                onClick={() => !disabled && onChange(!checked)}
+                className={`mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border transition-all cursor-pointer ${checked
+                        ? "border-[#10B981] bg-[#10B981] text-white shadow-2xs"
+                        : error
+                            ? "border-rose-500 bg-rose-500/5 ring-2 ring-rose-500/15"
+                            : "border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[#10B981]"
+                    }`}
+            >
+                {checked && <Check size={12} strokeWidth={3} />}
+            </button>
 
-        {(label || description) && (
-            <div className="leading-tight">
-                {label && (
-                    <span className="block text-xs font-semibold text-[var(--text-primary)]">
-                        {label}
-                    </span>
-                )}
-                {description && (
-                    <span className="block text-[11px] text-[var(--text-muted)] mt-0.5">
-                        {description}
-                    </span>
-                )}
-            </div>
-        )}
-    </label>
+            {(label || description) && (
+                <div className="leading-tight">
+                    {label && (
+                        <span className="block text-xs font-semibold text-[var(--text-primary)]">
+                            {label}
+                        </span>
+                    )}
+                    {description && (
+                        <span className="block text-[11px] text-[var(--text-muted)] mt-0.5">
+                            {description}
+                        </span>
+                    )}
+                </div>
+            )}
+        </label>
+
+        <AnimatePresence>
+            {error && (
+                <motion.p
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    className="mt-1.5 flex items-center gap-1 text-[11.5px] font-semibold text-rose-500 m-0"
+                >
+                    <AlertCircle size={12} className="shrink-0" />
+                    <span>{error}</span>
+                </motion.p>
+            )}
+        </AnimatePresence>
+    </div>
 );
 
-/* 3. LIQUID SEGMENTED TABS (With Scoped Water-Drop Glide) */
+/* 3. LIQUID SEGMENTED TABS */
 interface SegmentedOption {
     label: string;
     value: string;
@@ -168,7 +210,7 @@ export const CommonSegmentedTabs: React.FC<CommonSegmentedTabsProps> = ({
     </div>
 );
 
-/* 4. STATUS PILL BADGE (Paid, Pending, Overdue, Active, Inactive) */
+/* 4. STATUS PILL BADGE */
 export type BadgeTone = "emerald" | "amber" | "rose" | "sky" | "neutral";
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
