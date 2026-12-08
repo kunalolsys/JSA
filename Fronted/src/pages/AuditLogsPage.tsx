@@ -18,8 +18,11 @@ import {
 import { auditService } from "@/services/audit.service";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { CommonDataGrid, GridColumn } from "@/components/CommonDataGrid";
-import { Pagination, PaginationMeta } from "@/components/Pagination";
+import {
+    CommonDataGrid,
+    GridColumn,
+    GridPaginationMeta,
+} from "@/components/CommonDataGrid";
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
 import { COMMON_UI } from "@/theme/tokens";
 
@@ -95,7 +98,7 @@ export const AuditLogsPage: React.FC = () => {
     // Pagination
     const [page, setPage] = useState(1);
     const [limit, setLimit] = useState(20);
-    const [meta, setMeta] = useState<PaginationMeta>({
+    const [meta, setMeta] = useState<GridPaginationMeta>({
         page: 1,
         limit: 20,
         totalRecords: 0,
@@ -435,20 +438,18 @@ export const AuditLogsPage: React.FC = () => {
                     data={logs}
                     loading={loading}
                     onRefresh={() => fetchLogs(page, limit)}
-                    hidePagination
-                    maxHeight="calc(100vh - 380px)"
-                />
-
-                <Pagination
-                    meta={meta}
-                    onPageChange={(newPage) => {
-                        setPage(newPage);
-                        fetchLogs(newPage, limit);
-                    }}
-                    onLimitChange={(newLimit) => {
-                        setLimit(newLimit);
-                        setPage(1);
-                        fetchLogs(1, newLimit);
+                    tableHeight="calc(100vh - 410px)"
+                    pagination={{
+                        meta,
+                        onPageChange: (newPage) => {
+                            setPage(newPage);
+                            fetchLogs(newPage, limit);
+                        },
+                        onLimitChange: (newLimit) => {
+                            setLimit(newLimit);
+                            setPage(1);
+                            fetchLogs(1, newLimit);
+                        },
                     }}
                 />
             </div>

@@ -187,7 +187,12 @@ export function CommonDataGrid<T extends Record<string, any>>({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+  const prevPageRef = useRef<number>(activePage);
+  const pageDirection = activePage >= prevPageRef.current ? 1 : -1;
 
+  useEffect(() => {
+    prevPageRef.current = activePage;
+  }, [activePage]);
   const handlePageChange = (newPage: number) => {
     const clamped = Math.max(1, Math.min(activeTotalPages, newPage));
     if (isServerPaginated) {
@@ -644,16 +649,22 @@ export function CommonDataGrid<T extends Record<string, any>>({
                 const id = String(row[rowKey] || rowIdx);
                 const isSelected = selectedIds.includes(id);
                 const isEven = rowIdx % 2 === 1;
-                const rowIndex = isServerPaginated
-                  ? (activePage - 1) * activeLimit + rowIdx
-                  : (activePage - 1) * activeLimit + rowIdx;
+                // Pass 0-based page-relative index so callers using (meta.page - 1) * meta.limit + idx + 1 never double-count
+                const rowIndex = rowIdx;
+                const serialNumber = (activePage - 1) * activeLimit + rowIdx + 1;
+
                 return (
                   <motion.tr
-                    key={id}
-                    initial={{ opacity: 0, y: 4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.16, delay: Math.min(rowIdx * 0.015, 0.18) }}
-                    className={`transition-colors hover:bg-[var(--grid-hover)] ${isSelected
+                    key={`${activePage}-${id}`}
+                    initial={{ opacity: 0, x: pageDirection * 18 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 380,
+                      damping: 30,
+                      delay: Math.min(rowIdx * 0.014, 0.16),
+                    }}
+                    className={`group transition-colors hover:bg-[var(--grid-hover)] ${isSelected
                       ? "bg-emerald-500/10"
                       : isEven
                         ? "bg-[var(--bg-subtle)]/35"
@@ -673,14 +684,16 @@ export function CommonDataGrid<T extends Record<string, any>>({
                       </td>
                     )}
 
-                    {visibleColumns.map((col) => {
+                    {visibleColumns.map((col, colIdx) => {
                       const isPinned = prefs.pinnedKeys.includes(col.key);
                       const leftOffset = stickyLeftOffsets[col.key];
                       const cellContent = col.render
                         ? col.render(row, rowIndex)
                         : col.accessor
                           ? col.accessor(row, rowIndex)
-                          : row[col.key] ?? "—";
+                          : col.key === "srNo"
+                            ? String(serialNumber).padStart(2, "0")
+                            : row[col.key] ?? "—";
 
                       return (
                         <td
@@ -688,7 +701,7 @@ export function CommonDataGrid<T extends Record<string, any>>({
                           style={{
                             left: isPinned ? leftOffset : undefined,
                           }}
-                          className={`px-3.5 ${rowPadClass} text-[var(--text-primary)] ${isPinned
+                          className={`relative px-3.5 ${rowPadClass} text-[var(--text-primary)] ${isPinned
                             ? "sticky z-10 bg-inherit shadow-[2px_0_8px_-2px_rgba(0,0,0,0.05)]"
                             : ""
                             } ${col.align === "center"
@@ -698,6 +711,10 @@ export function CommonDataGrid<T extends Record<string, any>>({
                                 : ""
                             }`}
                         >
+                          {/* Subtle emerald edge bar on row hover */}
+                          {colIdx === 0 && !enableSelection && (
+                            <span className="pointer-events-none absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-[#10B981] opacity-0 group-hover:opacity-100 transition-opacity duration-150" />
+                          )}
                           {cellContent}
                         </td>
                       );
@@ -710,24 +727,29 @@ export function CommonDataGrid<T extends Record<string, any>>({
         </table>
       </div>
 
-      {/* Fixed-Position Pill Pagination Bar */}
+      {/* Fixed-Position Pill Pagination Bar with Water-Drop & Odometer */}
       {!hidePagination && activeTotal > 0 && (
         <div className="flex flex-col lg:flex-row items-center justify-between gap-3.5 pt-3 border-t border-[var(--border-color)] shrink-0">
-          {/* Left: Summary Badge + Custom Rows-Per-Page Dropdown */}
+          {/* Left: Animated Summary Badge + Custom Rows-Per-Page Dropdown */}
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 text-xs">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)]/90 border border-[var(--border-color)] px-3.5 py-1.5 text-[var(--text-secondary)]">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)]/90 border border-[var(--border-color)] px-3.5 py-1.5 text-[var(--text-secondary)] overflow-hidden">
               <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-              <span>
-                Showing{" "}
-                <strong className="font-bold text-[var(--text-primary)]">
-                  {startRecord}
-                </strong>
-                –
-                <strong className="font-bold text-[var(--text-primary)]">
-                  {endRecord}
-                </strong>{" "}
-                of{" "}
-                <strong className="font-bold text-[var(--text-primary)]">
+              <span className="inline-flex items-center gap-1">
+                <span>Showing</span>
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.strong
+                    key={`${startRecord}-${endRecord}`}
+                    initial={{ opacity: 0, y: pageDirection * 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: pageDirection * -8 }}
+                    transition={{ duration: 0.18, ease: "easeOut" }}
+                    className="inline-block font-bold text-[var(--text-primary)] tabular-nums"
+                  >
+                    {startRecord}–{endRecord}
+                  </motion.strong>
+                </AnimatePresence>
+                <span>of</span>
+                <strong className="font-bold text-[var(--text-primary)] tabular-nums">
                   {activeTotal}
                 </strong>
               </span>
@@ -810,8 +832,8 @@ export function CommonDataGrid<T extends Record<string, any>>({
                 <ChevronLeft size={14} />
               </button>
 
-              {/* Grouped Pill Track for Page Numbers (Crisp CSS active pill, no layoutId jump) */}
-              <div className="inline-flex items-center gap-1 rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/75 p-1 mx-0.5">
+              {/* Grouped Pill Track with Water-Drop Liquid Glide + Splash Ripple */}
+              <div className="relative inline-flex items-center gap-1 rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/75 p-1 mx-0.5">
                 {getPageNumbers().map((item, idx) =>
                   item === "..." ? (
                     <span
@@ -825,12 +847,47 @@ export function CommonDataGrid<T extends Record<string, any>>({
                       key={item}
                       type="button"
                       onClick={() => handlePageChange(item)}
-                      className={`h-7 min-w-[28px] px-2.5 rounded-full text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${activePage === item
-                        ? "bg-[#10B981] text-white shadow-[0_2px_8px_rgba(16,185,129,0.35)]"
-                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
+                      className={`relative h-7 min-w-[28px] px-2.5 rounded-full text-xs font-bold transition-colors duration-150 cursor-pointer ${activePage === item
+                        ? "text-white"
+                        : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         }`}
                     >
-                      {item}
+                      {activePage === item && (
+                        <>
+                          {/* Expanding Water-Drop Splash Ring on Landing */}
+                          <motion.span
+                            key={`splash-${activePage}`}
+                            initial={{ scale: 0.75, opacity: 0.65 }}
+                            animate={{ scale: 1.45, opacity: 0 }}
+                            transition={{ duration: 0.45, ease: "easeOut" }}
+                            className="pointer-events-none absolute inset-0 rounded-full border border-[#10B981]"
+                          />
+
+                          {/* Gliding Liquid Droplet Pill */}
+                          <motion.span
+                            layoutId={`jsa_water_drop_${gridId}`}
+                            transition={{
+                              type: "spring",
+                              stiffness: 420,
+                              damping: 26,
+                              mass: 0.75,
+                            }}
+                            className="absolute inset-0 rounded-full bg-gradient-to-b from-[#34D399] via-[#10B981] to-[#059669] shadow-[0_3px_10px_rgba(16,185,129,0.45),inset_0_1px_1px_rgba(255,255,255,0.45)]"
+                          />
+                        </>
+                      )}
+
+                      <motion.span
+                        animate={
+                          activePage === item
+                            ? { scale: [1, 1.15, 1] }
+                            : { scale: 1 }
+                        }
+                        transition={{ duration: 0.28, ease: "easeOut" }}
+                        className="relative z-10 inline-block"
+                      >
+                        {item}
+                      </motion.span>
                     </button>
                   )
                 )}

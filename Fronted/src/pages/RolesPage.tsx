@@ -3,11 +3,15 @@ import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { roleService } from "@/services/role.service";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { GridColumn, CommonDataGrid } from "@/components/CommonDataGrid";
+import {
+  GridColumn,
+  CommonDataGrid,
+  GridPaginationMeta,
+} from "@/components/CommonDataGrid";
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
-import { COMMON_UI } from "@/theme/tokens";
-import { Pagination, PaginationMeta } from "@/components/Pagination";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { PermissionGuard } from "@/components/PermissionGuard";
+import { COMMON_UI } from "@/theme/tokens";
 
 export const RolesPage: React.FC = () => {
   const toast = useToast();
@@ -24,12 +28,15 @@ export const RolesPage: React.FC = () => {
   const [selectedPerms, setSelectedPerms] = useState<string[]>([]);
   const [nameError, setNameError] = useState("");
 
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
-  const [meta, setMeta] = useState<PaginationMeta>({
+  const [meta, setMeta] = useState<GridPaginationMeta>({
     page: 1,
     limit: 10,
-    total: 0,
+    totalRecords: 0,
     totalPages: 1,
   });
 
@@ -47,8 +54,9 @@ export const RolesPage: React.FC = () => {
         setMeta({
           page: res.meta.page ?? targetPage,
           limit: res.meta.limit ?? targetLimit,
-          total: totalCount,
-          totalPages: res.meta.totalPages ?? Math.max(1, Math.ceil(totalCount / targetLimit)),
+          totalRecords: totalCount,
+          totalPages:
+            res.meta.totalPages ?? Math.max(1, Math.ceil(totalCount / targetLimit)),
         });
       }
     } catch (err: any) {
@@ -138,11 +146,7 @@ export const RolesPage: React.FC = () => {
       setSaving(false);
     }
   };
-  // 2. Component ke andar states add karein:
-  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
-  // 3. Delete handler update karein:
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -159,7 +163,6 @@ export const RolesPage: React.FC = () => {
       setDeleting(false);
     }
   };
-
 
   const columns: GridColumn[] = [
     {
@@ -213,23 +216,27 @@ export const RolesPage: React.FC = () => {
       align: "right",
       locked: true,
       render: (r) => (
-        <div className="inline-flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => openEdit(r)}
-            title="Edit Role"
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[#10B981] cursor-pointer"
-          >
-            <Pencil size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeleteTarget(r)}
-            title="Delete Role"
-            className="p-1.5 rounded-lg hover:bg-rose-500/10 text-rose-500 cursor-pointer"
-          >
-            <Trash2 size={14} />
-          </button>
+        <div className="inline-flex items-center justify-end gap-1">
+          <PermissionGuard permission="role-edit" fallback={null}>
+            <button
+              type="button"
+              onClick={() => openEdit(r)}
+              title="Edit Role"
+              className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[#10B981] cursor-pointer"
+            >
+              <Pencil size={14} />
+            </button>
+          </PermissionGuard>
+          <PermissionGuard permission="role-delete" fallback={null}>
+            <button
+              type="button"
+              onClick={() => setDeleteTarget(r)}
+              title="Delete Role"
+              className="p-1.5 rounded-lg hover:bg-rose-500/10 text-rose-500 cursor-pointer"
+            >
+              <Trash2 size={14} />
+            </button>
+          </PermissionGuard>
         </div>
       ),
     },
@@ -242,10 +249,16 @@ export const RolesPage: React.FC = () => {
         title="Roles & RBAC Matrix"
         description="Define system roles and toggle permission pills"
         actions={
-          <button type="button" onClick={openCreate} className={COMMON_UI.pillBtnPrimary}>
-            <Plus size={15} />
-            <span>Add Role</span>
-          </button>
+          <PermissionGuard permission="role-create" fallback={null}>
+            <button
+              type="button"
+              onClick={openCreate}
+              className={COMMON_UI.pillBtnPrimary}
+            >
+              <Plus size={15} />
+              <span>Add Role</span>
+            </button>
+          </PermissionGuard>
         }
       />
 
@@ -259,18 +272,17 @@ export const RolesPage: React.FC = () => {
           onSearchChange={setSearch}
           searchPlaceholder="Search roles..."
           onRefresh={() => fetchRoles(page, limit, search)}
-          hidePagination
-        />
-        <Pagination
-          meta={meta}
-          onPageChange={(newPage) => {
-            setPage(newPage);
-            fetchRoles(newPage, limit, search);
-          }}
-          onLimitChange={(newLimit) => {
-            setLimit(newLimit);
-            setPage(1);
-            fetchRoles(1, newLimit, search);
+          pagination={{
+            meta,
+            onPageChange: (newPage) => {
+              setPage(newPage);
+              fetchRoles(newPage, limit, search);
+            },
+            onLimitChange: (newLimit) => {
+              setLimit(newLimit);
+              setPage(1);
+              fetchRoles(1, newLimit, search);
+            },
           }}
         />
       </div>
@@ -371,6 +383,7 @@ export const RolesPage: React.FC = () => {
           </div>
         </form>
       </SlideOverDrawer>
+
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}

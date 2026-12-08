@@ -3,9 +3,13 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { GridColumn, CommonDataGrid } from "@/components/CommonDataGrid";
+import {
+  GridColumn,
+  CommonDataGrid,
+  GridPaginationMeta,
+} from "@/components/CommonDataGrid";
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
-import { Pagination, PaginationMeta } from "@/components/Pagination";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { COMMON_UI } from "@/theme/tokens";
 
 interface GenericMasterPageProps {
@@ -43,9 +47,12 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
   const [errorMsg, setErrorMsg] = useState("");
   const [saving, setSaving] = useState(false);
 
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
-  const [meta, setMeta] = useState<PaginationMeta>({
+  const [meta, setMeta] = useState<GridPaginationMeta>({
     page: 1,
     limit: 10,
     totalRecords: fallbackData.length,
@@ -160,16 +167,20 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
     }
   };
 
-  const handleDelete = async (row: any) => {
-    if (!window.confirm(`Delete "${row[fieldKey]}"?`)) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      await api.delete(`${endpoint}/${row._id}`);
+      await api.delete(`${endpoint}/${deleteTarget._id}`);
       toast.success(`${fieldLabel} deleted!`);
+      setDeleteTarget(null);
       const nextPage = items.length === 1 && page > 1 ? page - 1 : page;
       setPage(nextPage);
       fetchRecords(nextPage, limit, search);
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Failed to delete.");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -212,7 +223,7 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => handleDelete(row)}
+            onClick={() => setDeleteTarget(row)}
             title={`Delete ${fieldLabel}`}
             className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500 cursor-pointer"
           >
@@ -247,19 +258,17 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
           onSearchChange={setSearch}
           searchPlaceholder={`Search ${fieldLabel.toLowerCase()}...`}
           onRefresh={() => fetchRecords(page, limit, search)}
-          hidePagination
-        />
-
-        <Pagination
-          meta={meta}
-          onPageChange={(newPage) => {
-            setPage(newPage);
-            fetchRecords(newPage, limit, search);
-          }}
-          onLimitChange={(newLimit) => {
-            setLimit(newLimit);
-            setPage(1);
-            fetchRecords(1, newLimit, search);
+          pagination={{
+            meta,
+            onPageChange: (newPage) => {
+              setPage(newPage);
+              fetchRecords(newPage, limit, search);
+            },
+            onLimitChange: (newLimit) => {
+              setLimit(newLimit);
+              setPage(1);
+              fetchRecords(1, newLimit, search);
+            },
           }}
         />
       </div>
@@ -312,6 +321,24 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
           </div>
         </form>
       </SlideOverDrawer>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        loading={deleting}
+        title={`Delete ${fieldLabel}?`}
+        confirmText={`Yes, Delete ${fieldLabel}`}
+        description={
+          <>
+            Are you sure you want to delete{" "}
+            <strong className="font-bold text-[var(--text-primary)]">
+              "{deleteTarget?.[fieldKey]}"
+            </strong>
+            ? This action cannot be undone.
+          </>
+        }
+      />
     </div>
   );
 };
