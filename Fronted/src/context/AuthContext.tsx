@@ -1,21 +1,26 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import api from "@/lib/api";
+import { authService } from "@/services/auth.service";
 
 export interface AuthUser {
-  _id: string;
+  id: string;
+  _id?: string;
   fullName: string;
   email: string;
   phoneNumber?: string | null;
   sources: string[];
-  role: { _id: string; name: string };
-  permissions: string[];
+  role: {
+    _id: string;
+    name: string;
+    permissions?: Array<{ _id: string; name: string } | string>;
+  };
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
-  token: string | null;
+  accessToken: string | null;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
+  hasPermission: (perm: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -23,52 +28,59 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(() => {
     const raw = localStorage.getItem("jsa_crm_user");
-    return raw
-      ? JSON.parse(raw)
-      : {
-          _id: "u1",
-          fullName: "HEMANT",
-          email: "hemant@openlogicsys.com",
-          sources: ["All"],
-          role: { _id: "r1", name: "Super Admin" },
-          permissions: [],
-        };
+    return raw ? JSON.parse(raw) : null;
   });
-  const [token, setToken] = useState<string | null>(() =>
-    localStorage.getItem("jsa_crm_token")
+
+  const [accessToken, setAccessToken] = useState<string | null>(() =>
+    localStorage.getItem("jsa_access_token")
   );
 
   useEffect(() => {
-    if (!token || token === "demo-token") return;
-    api
-      .get("/auth/me")
-      .then((res) => {
-        if (res.data?.data) {
-          setUser(res.data.data);
-          localStorage.setItem("jsa_crm_user", JSON.stringify(res.data.data));
+    if (!accessToken || accessToken === "demo-token") return;
+    authService
+      .getMe()
+      .then((profile) => {
+        if (profile) {
+          setUser(profile);
+          localStorage.setItem("jsa_crm_user", JSON.stringify(profile));
         }
       })
-      .catch(() => {});
-  }, [token]);
+      .catch(() => { });
+  }, [accessToken]);
 
   const login = async (email: string, password: string) => {
-    const res = await api.post("/auth/login", { email, password });
-    const { token: jwtToken, user: profile } = res.data.data;
-    localStorage.setItem("jsa_crm_token", jwtToken);
-    localStorage.setItem("jsa_crm_user", JSON.stringify(profile));
-    setToken(jwtToken);
-    setUser(profile);
+    const data = await authService.login(email, password);
+    // Backend returns: { accessToken, refreshToken, user: safeUser(user) }
+    localStorage.setItem("jsa_access_token", data.accessToken);
+    localStorage.setItem("jsa_refresh_token", data.refreshToken);
+    localStorage.setItem("jsa_crm_user", JSON.stringify(data.user));
+    setAccessToken(data.accessToken);
+    setUser(data.user);
   };
 
-  const logout = () => {
-    localStorage.removeItem("jsa_crm_token");
+  const logout = async () => {
+    await authService.logout();
+    localStorage.removeItem("jsa_access_token");
+    localStorage.removeItem("jsa_refresh_token");
     localStorage.removeItem("jsa_crm_user");
-    setToken(null);
+    setAccessToken(null);
     setUser(null);
   };
 
+  const hasPermission = (perm: string) => {
+    if (!user) return false;
+    const roleName = String(user.role?.name || "").toLowerCase();
+    if (roleName === "super admin" || roleName === "superadmin") return true;
+    const perms = (user.role?.permissions || []).map((p) =>
+      typeof p === "object" ? p.name : String(p)
+    );
+    return perms.includes(perm);
+  };
+
   return (
-    <AuthContext.Provider value={{ user, token, login, logout }}>
+    <AuthContext.Provider
+      value={{ user, accessToken, login, logout, hasPermission }}
+    >
       {children}
     </AuthContext.Provider>
   );

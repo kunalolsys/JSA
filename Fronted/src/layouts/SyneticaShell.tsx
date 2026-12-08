@@ -76,7 +76,7 @@ export const SyneticaShell: React.FC = () => {
       </div>
       <div className="leading-tight">
         <div className="font-heading font-extrabold text-[15px] tracking-tight text-[var(--text-primary)]">
-          Synetica <span className="text-[#10B981]">JSA</span>
+          <span className="text-[#10B981]">JSA</span>
         </div>
         <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
           AI Revenue & Lead OS
@@ -302,7 +302,7 @@ export const SyneticaShell: React.FC = () => {
         </main>
 
         <footer className="px-7 py-4 text-center text-[11.5px] text-[var(--text-muted)]">
-          © 2026 Synetica × JSA CRM • Powered by Openlogic Systems
+         © {new Date().getFullYear()} JSA CRM • Powered by Openlogic Systems
         </footer>
       </div>
     </div>

@@ -21,7 +21,7 @@ const schema = z.object({
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
   SUPER_ADMIN_NAME: z.string().default("JSA Super Admin"),
   SUPER_ADMIN_EMAIL: z.string().email(),
-  SUPER_ADMIN_PASSWORD: z.string().min(12),
+  SUPER_ADMIN_PASSWORD: z.string().min(8),
   SMTP_HOST: z.string().optional().default(""),
   SMTP_PORT: z.coerce.number().default(587),
   SMTP_SECURE: z.string().default("false"),
