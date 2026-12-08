@@ -19,17 +19,17 @@ export const LoginPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password) {
-      toast.error("Please enter both email and password.");
+      toast.error("Please enter email and password.");
       return;
     }
 
     setLoading(true);
     try {
       await login(email.trim(), password);
-      toast.success("Welcome back to Synetica JSA CRM!");
+      toast.success("Logged in successfully!");
       navigate("/");
     } catch (err: any) {
-      toast.error(err.response?.data?.message || "Invalid email or password.");
+      toast.error(err.response?.data?.message || "Invalid email or password");
     } finally {
       setLoading(false);
     }
@@ -38,15 +38,15 @@ export const LoginPage: React.FC = () => {
   return (
     <AuthLayout
       title="Sign In to JSA CRM"
-      subtitle="Access your AI revenue, lead intelligence & CRM workspace"
+      subtitle="Access your JSA CRM revenue, leads & sales operations workspace"
       footer={
         <span>
-          Don&apos;t have an account?{" "}
+          New team member?{" "}
           <Link
             to="/register"
             className="font-bold text-[#059669] dark:text-[#34D399] hover:underline"
           >
-            Create Account
+            Request / Register Account
           </Link>
         </span>
       }
@@ -64,7 +64,7 @@ export const LoginPage: React.FC = () => {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@company.com"
+              placeholder="hemant@openlogicsys.com"
               className={`${COMMON_UI.inputBase} pl-10`}
             />
           </div>

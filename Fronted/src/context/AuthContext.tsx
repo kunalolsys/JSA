@@ -18,6 +18,8 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   accessToken: string | null;
+  isAuthenticated: boolean;
+  initializing: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   hasPermission: (perm: string) => boolean;
@@ -26,17 +28,26 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<AuthUser | null>(() => {
-    const raw = localStorage.getItem("jsa_crm_user");
-    return raw ? JSON.parse(raw) : null;
-  });
-
   const [accessToken, setAccessToken] = useState<string | null>(() =>
     localStorage.getItem("jsa_access_token")
   );
 
+  const [user, setUser] = useState<AuthUser | null>(() => {
+    const token = localStorage.getItem("jsa_access_token");
+    if (!token) return null;
+    const raw = localStorage.getItem("jsa_crm_user");
+    return raw ? JSON.parse(raw) : null;
+  });
+
+  const [initializing, setInitializing] = useState<boolean>(Boolean(accessToken));
+
   useEffect(() => {
-    if (!accessToken || accessToken === "demo-token") return;
+    if (!accessToken) {
+      setUser(null);
+      setInitializing(false);
+      return;
+    }
+
     authService
       .getMe()
       .then((profile) => {
@@ -45,12 +56,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem("jsa_crm_user", JSON.stringify(profile));
         }
       })
-      .catch(() => { });
+      .catch(() => {
+        // Agar token invalid/expired hai aur refresh bhi fail ho gaya
+        localStorage.removeItem("jsa_access_token");
+        localStorage.removeItem("jsa_refresh_token");
+        localStorage.removeItem("jsa_crm_user");
+        setAccessToken(null);
+        setUser(null);
+      })
+      .finally(() => {
+        setInitializing(false);
+      });
   }, [accessToken]);
+
+  // Multi-tab logout sync (agar ek tab me logout ho to baaki tabs bhi logout ho jayein)
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "jsa_access_token" && !e.newValue) {
+        setAccessToken(null);
+        setUser(null);
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
 
   const login = async (email: string, password: string) => {
     const data = await authService.login(email, password);
-    // Backend returns: { accessToken, refreshToken, user: safeUser(user) }
     localStorage.setItem("jsa_access_token", data.accessToken);
     localStorage.setItem("jsa_refresh_token", data.refreshToken);
     localStorage.setItem("jsa_crm_user", JSON.stringify(data.user));
@@ -79,7 +111,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider
-      value={{ user, accessToken, login, logout, hasPermission }}
+      value={{
+        user,
+        accessToken,
+        isAuthenticated: Boolean(accessToken),
+        initializing,
+        login,
+        logout,
+        hasPermission,
+      }}
     >
       {children}
     </AuthContext.Provider>

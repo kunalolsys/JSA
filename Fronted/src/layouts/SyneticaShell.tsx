@@ -92,11 +92,10 @@ export const SyneticaShell: React.FC = () => {
           type="button"
           onClick={() => navLayout !== "sidebar" && toggleNavLayout()}
           title="Left Sidebar Layout"
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-semibold leading-none whitespace-nowrap transition-all cursor-pointer ${
-            navLayout === "sidebar"
-              ? "bg-[#10B981] text-white shadow-xs"
-              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-semibold leading-none whitespace-nowrap transition-all cursor-pointer ${navLayout === "sidebar"
+            ? "bg-[#10B981] text-white shadow-xs"
+            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
         >
           <PanelLeft size={13} />
           <span className="hidden sm:inline">Sidebar</span>
@@ -105,11 +104,10 @@ export const SyneticaShell: React.FC = () => {
           type="button"
           onClick={() => navLayout !== "topbar" && toggleNavLayout()}
           title="Top Horizontal Bar Layout"
-          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-semibold leading-none whitespace-nowrap transition-all cursor-pointer ${
-            navLayout === "topbar"
-              ? "bg-[#10B981] text-white shadow-xs"
-              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          }`}
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-semibold leading-none whitespace-nowrap transition-all cursor-pointer ${navLayout === "topbar"
+            ? "bg-[#10B981] text-white shadow-xs"
+            : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            }`}
         >
           <PanelTop size={13} />
           <span className="hidden sm:inline">Top Bar</span>
@@ -139,9 +137,9 @@ export const SyneticaShell: React.FC = () => {
         </div>
         <button
           type="button"
-          onClick={() => {
-            logout();
-            navigate("/login");
+          onClick={async () => {
+            await logout();
+            navigate("/login", { replace: true });
           }}
           title="Sign Out"
           className="ml-1 text-[var(--text-muted)] hover:text-rose-500 cursor-pointer shrink-0"
@@ -175,11 +173,10 @@ export const SyneticaShell: React.FC = () => {
                         <Link
                           key={item.path}
                           to={item.path}
-                          className={`relative flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] leading-none transition-all ${
-                            active
-                              ? "bg-[#10B981] text-white font-semibold shadow-[0_4px_12px_-2px_rgba(16,185,129,0.45)]"
-                              : "text-[var(--text-secondary)] font-medium hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                          }`}
+                          className={`relative flex items-center justify-between px-3 py-2.5 rounded-xl text-[13px] leading-none transition-all ${active
+                            ? "bg-[#10B981] text-white font-semibold shadow-[0_4px_12px_-2px_rgba(16,185,129,0.45)]"
+                            : "text-[var(--text-secondary)] font-medium hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                            }`}
                         >
                           <span className="inline-flex items-center gap-2.5">
                             {item.icon}
@@ -236,11 +233,10 @@ export const SyneticaShell: React.FC = () => {
                       <Link
                         key={item.path}
                         to={item.path}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs leading-none font-semibold whitespace-nowrap transition-all ${
-                          active
-                            ? "bg-[#10B981] text-white shadow-xs"
-                            : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                        }`}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs leading-none font-semibold whitespace-nowrap transition-all ${active
+                          ? "bg-[#10B981] text-white shadow-xs"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                          }`}
                       >
                         {item.icon}
                         <span>{item.label}</span>
@@ -252,11 +248,10 @@ export const SyneticaShell: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSettingsOpen((o) => !o)}
-                      className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs leading-none font-semibold whitespace-nowrap cursor-pointer ${
-                        location.pathname.startsWith("/settings")
-                          ? "bg-[#10B981] text-white"
-                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                      }`}
+                      className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs leading-none font-semibold whitespace-nowrap cursor-pointer ${location.pathname.startsWith("/settings")
+                        ? "bg-[#10B981] text-white"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                        }`}
                     >
                       <span>Masters & RBAC</span>
                       <ChevronDown size={13} />
@@ -275,11 +270,10 @@ export const SyneticaShell: React.FC = () => {
                               key={sub.path}
                               to={sub.path}
                               onClick={() => setSettingsOpen(false)}
-                              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium ${
-                                active
-                                  ? "bg-[#10B981] text-white font-bold"
-                                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                              }`}
+                              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium ${active
+                                ? "bg-[#10B981] text-white font-bold"
+                                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                                }`}
                             >
                               {sub.icon}
                               <span>{sub.label}</span>
@@ -302,7 +296,7 @@ export const SyneticaShell: React.FC = () => {
         </main>
 
         <footer className="px-7 py-4 text-center text-[11.5px] text-[var(--text-muted)]">
-         © {new Date().getFullYear()} JSA CRM • Powered by Openlogic Systems
+          © {new Date().getFullYear()} JSA CRM • Powered by Openlogic Systems
         </footer>
       </div>
     </div>
