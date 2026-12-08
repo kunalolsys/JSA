@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
+  Activity,
   BarChart3,
   ChevronDown,
   DollarSign,
@@ -29,29 +30,36 @@ interface NavItem {
   path: string;
   icon: React.ReactNode;
   group: string;
+  permission?: string;
 }
-
 const NAV_ITEMS: NavItem[] = [
-  { label: "Dashboard", path: "/", icon: <LayoutDashboard size={16} />, group: "Overview" },
-  { label: "Lead List", path: "/leads", icon: <ListChecks size={16} />, group: "Leads" },
-  { label: "Direct Entry", path: "/leads/direct-entry", icon: <FilePlus2 size={16} />, group: "Leads" },
-  { label: "Report Filter", path: "/reports/filter", icon: <BarChart3 size={16} />, group: "Intelligence" },
-  { label: "Due Payments", path: "/reports/due-payments", icon: <DollarSign size={16} />, group: "Intelligence" },
-  { label: "Sales Agents", path: "/sales-agents", icon: <Users size={16} />, group: "Team & RBAC" },
-  { label: "Add Agent", path: "/sales-agents/add", icon: <UserPlus size={16} />, group: "Team & RBAC" },
-  { label: "Roles", path: "/settings/roles", icon: <ShieldCheck size={16} />, group: "Team & RBAC" },
-  { label: "Permissions", path: "/settings/permissions", icon: <KeyRound size={16} />, group: "Masters" },
-  { label: "Tags", path: "/settings/tags", icon: <Tags size={16} />, group: "Masters" },
-  { label: "Categories", path: "/settings/categories", icon: <FolderKanban size={16} />, group: "Masters" },
-  { label: "Business Categories", path: "/settings/business-categories", icon: <FolderKanban size={16} />, group: "Masters" },
+  { label: "Dashboard", path: "/", icon: <LayoutDashboard size={16} />, group: "Overview", permission: "dashboard-view" },
+  { label: "Lead List", path: "/leads", icon: <ListChecks size={16} />, group: "Leads", permission: "lead-list" },
+  { label: "Direct Entry", path: "/leads/direct-entry", icon: <FilePlus2 size={16} />, group: "Leads", permission: "lead-create" },
+  { label: "Report Filter", path: "/reports/filter", icon: <BarChart3 size={16} />, group: "Intelligence", permission: "report-view" },
+  { label: "Due Payments", path: "/reports/due-payments", icon: <DollarSign size={16} />, group: "Intelligence", permission: "report-view" },
+  { label: "Sales Agents", path: "/sales-agents", icon: <Users size={16} />, group: "Team & RBAC", permission: "user-list" },
+  { label: "Add Agent", path: "/sales-agents/add", icon: <UserPlus size={16} />, group: "Team & RBAC", permission: "user-create" },
+  { label: "Roles", path: "/settings/roles", icon: <ShieldCheck size={16} />, group: "Team & RBAC", permission: "role-list" },
+  { label: "Audit Logs", path: "/audit-logs", icon: <Activity size={16} />, group: "Team & RBAC", permission: "audit-list" },
+  { label: "Permissions", path: "/settings/permissions", icon: <KeyRound size={16} />, group: "Masters", permission: "permission-list" },
+  { label: "Tags", path: "/settings/tags", icon: <Tags size={16} />, group: "Masters", permission: "tag-list" },
+  { label: "Categories", path: "/settings/categories", icon: <FolderKanban size={16} />, group: "Masters", permission: "category-list" },
+  { label: "Business Categories", path: "/settings/business-categories", icon: <FolderKanban size={16} />, group: "Masters", permission: "business-category-list" },
 ];
 
 export const MainShell: React.FC = () => {
   const { isDark, toggleTheme, navLayout, toggleNavLayout } = useTheme();
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Filter navigation items directly using AuthContext's hasPermission
+  const visibleNavItems = useMemo(
+    () => NAV_ITEMS.filter((item) => !item.permission || hasPermission(item.permission)),
+    [user, hasPermission]
+  );
 
   // Exact pathname matcher so /leads and /leads/direct-entry never collide
   const isRouteActive = (targetPath: string) => {
@@ -60,11 +68,23 @@ export const MainShell: React.FC = () => {
     return current === target;
   };
 
-  const groupedNav = NAV_ITEMS.reduce<Record<string, NavItem[]>>((acc, item) => {
-    acc[item.group] = acc[item.group] || [];
-    acc[item.group].push(item);
-    return acc;
-  }, {});
+  const groupedNav = useMemo(() => {
+    return visibleNavItems.reduce<Record<string, NavItem[]>>((acc, item) => {
+      acc[item.group] = acc[item.group] || [];
+      acc[item.group].push(item);
+      return acc;
+    }, {});
+  }, [visibleNavItems]);
+
+  // Split items for Top Bar layout (Primary vs Masters & RBAC dropdown)
+  const primaryTopNav = useMemo(
+    () => visibleNavItems.filter((i) => !["Masters", "Team & RBAC"].includes(i.group) || i.path.startsWith("/sales-agents")),
+    [visibleNavItems]
+  );
+  const dropdownTopNav = useMemo(
+    () => visibleNavItems.filter((i) => i.path.startsWith("/settings") || i.path === "/audit-logs"),
+    [visibleNavItems]
+  );
 
   const BrandBadge = () => (
     <div
@@ -227,7 +247,7 @@ export const MainShell: React.FC = () => {
               <div className="flex items-center gap-5 flex-1 min-w-0">
                 <BrandBadge />
                 <nav className="hidden xl:flex items-center gap-1">
-                  {NAV_ITEMS.slice(0, 7).map((item) => {
+                  {primaryTopNav.map((item) => {
                     const active = isRouteActive(item.path);
                     return (
                       <Link
@@ -244,45 +264,48 @@ export const MainShell: React.FC = () => {
                     );
                   })}
 
-                  <div className="relative">
-                    <button
-                      type="button"
-                      onClick={() => setSettingsOpen((o) => !o)}
-                      className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs leading-none font-semibold whitespace-nowrap cursor-pointer ${location.pathname.startsWith("/settings")
-                        ? "bg-[#10B981] text-white"
-                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                        }`}
-                    >
-                      <span>Masters & RBAC</span>
-                      <ChevronDown size={13} />
-                    </button>
-                    {settingsOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        onMouseLeave={() => setSettingsOpen(false)}
-                        className="absolute left-0 mt-2 w-52 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-2 shadow-xl z-40"
+                  {dropdownTopNav.length > 0 && (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setSettingsOpen((o) => !o)}
+                        className={`inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs leading-none font-semibold whitespace-nowrap cursor-pointer ${location.pathname.startsWith("/settings") ||
+                          location.pathname.startsWith("/audit-logs")
+                          ? "bg-[#10B981] text-white"
+                          : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                          }`}
                       >
-                        {NAV_ITEMS.slice(7).map((sub) => {
-                          const active = isRouteActive(sub.path);
-                          return (
-                            <Link
-                              key={sub.path}
-                              to={sub.path}
-                              onClick={() => setSettingsOpen(false)}
-                              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium ${active
-                                ? "bg-[#10B981] text-white font-bold"
-                                : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                                }`}
-                            >
-                              {sub.icon}
-                              <span>{sub.label}</span>
-                            </Link>
-                          );
-                        })}
-                      </motion.div>
-                    )}
-                  </div>
+                        <span>Masters & RBAC</span>
+                        <ChevronDown size={13} />
+                      </button>
+                      {settingsOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          onMouseLeave={() => setSettingsOpen(false)}
+                          className="absolute left-0 mt-2 w-52 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-2 shadow-xl z-40"
+                        >
+                          {dropdownTopNav.map((sub) => {
+                            const active = isRouteActive(sub.path);
+                            return (
+                              <Link
+                                key={sub.path}
+                                to={sub.path}
+                                onClick={() => setSettingsOpen(false)}
+                                className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium ${active
+                                  ? "bg-[#10B981] text-white font-bold"
+                                  : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                                  }`}
+                              >
+                                {sub.icon}
+                                <span>{sub.label}</span>
+                              </Link>
+                            );
+                          })}
+                        </motion.div>
+                      )}
+                    </div>
+                  )}
                 </nav>
               </div>
             )}

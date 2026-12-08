@@ -7,6 +7,10 @@ const cookieOptions = {
   sameSite: env.COOKIE_SAME_SITE,
   path: "/",
 };
+export const register = async (req, res) => {
+  const user = await auth.register(req.body);
+  return success(res, "Account registered successfully", { user }, 201);
+};
 export const login = async (req, res) => {
   const data = await auth.login({ ...req.body, req });
   res.cookie("refreshToken", data.refreshToken, {

@@ -3,12 +3,18 @@ import { getPagination, getMeta } from "../utils/pagination.js";
 import { escapeRegex } from "../utils/sanitize.js";
 import { softDelete, restore } from "../utils/softDelete.js";
 import { writeAudit } from "../utils/auditLogger.js";
-export function masterService(Model, field, moduleName) {
+
+export function masterService(Model, field, moduleName, baseFilter = {}) {
   return {
     async list(q = {}) {
       const { page, limit, skip } = getPagination(q);
-      const f = { isDeleted: false };
-      if (q.search) f[field] = new RegExp(escapeRegex(q.search), "i");
+      const f = { isDeleted: false, ...baseFilter };
+      if (q.search) {
+        f.$and = [
+          ...(f.$and || []),
+          { [field]: new RegExp(escapeRegex(q.search), "i") },
+        ];
+      }
       const [data, total] = await Promise.all([
         Model.find(f)
           .sort({ [field]: 1 })
@@ -20,7 +26,7 @@ export function masterService(Model, field, moduleName) {
       return { data, meta: getMeta(page, limit, total) };
     },
     async dropdown() {
-      return Model.find({ isDeleted: false })
+      return Model.find({ isDeleted: false, ...baseFilter })
         .select(`${field}`)
         .sort({ [field]: 1 })
         .lean();

@@ -3,6 +3,7 @@ import * as c from "../controllers/auth.controller.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { authenticate } from "../middlewares/auth.middleware.js";
 const r = Router();
+r.post("/register", asyncHandler(c.register));
 r.post("/login", asyncHandler(c.login));
 r.post("/refresh-token", asyncHandler(c.refresh));
 r.post("/logout", asyncHandler(c.logout));

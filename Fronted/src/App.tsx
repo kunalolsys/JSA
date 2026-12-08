@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { ProtectedRoute, PublicOnlyRoute } from "@/components/RouteGuards";
+import { PermissionGuard } from "@/components/PermissionGuard";
 import { MainShell } from "@/layouts/MainShell";
 import { LoginPage } from "@/pages/LoginPage";
 import { RegisterPage } from "@/pages/RegisterPage";
@@ -19,6 +20,7 @@ import { SalesAgentListPage } from "@/pages/SalesAgentListPage";
 import { AddSalesAgentPage } from "@/pages/AddSalesAgentPage";
 import { RolesPage } from "@/pages/RolesPage";
 import { GenericMasterPage } from "@/components/GenericMasterPage";
+import { AuditLogsPage } from "@/pages/AuditLogsPage";
 import {
   MOCK_BUSINESS_CATEGORIES,
   MOCK_CATEGORIES,
@@ -44,80 +46,152 @@ export function App() {
               {/* Protected CRM Routes (Redirect to /login if no token) */}
               <Route element={<ProtectedRoute />}>
                 <Route element={<MainShell />}>
-                  <Route path="/" element={<DashboardPage />} />
-                  <Route path="/leads" element={<LeadListPage />} />
-                  <Route path="/leads/direct-entry" element={<DirectEntryPage />} />
-                  <Route path="/sales-agents" element={<SalesAgentListPage />} />
-                  <Route path="/sales-agents/add" element={<AddSalesAgentPage />} />
-                  <Route path="/reports/filter" element={<ReportFilterPage />} />
-                  <Route path="/reports/due-payments" element={<DuePaymentsPage />} />
-                  <Route path="/settings/roles" element={<RolesPage />} />
+                  <Route
+                    path="/"
+                    element={
+                      <PermissionGuard permission="dashboard-view">
+                        <DashboardPage />
+                      </PermissionGuard>
+                    }
+                  />
+                  <Route
+                    path="/leads"
+                    element={
+                      <PermissionGuard permission="lead-list">
+                        <LeadListPage />
+                      </PermissionGuard>
+                    }
+                  />
+                  <Route
+                    path="/leads/direct-entry"
+                    element={
+                      <PermissionGuard permission="lead-create">
+                        <DirectEntryPage />
+                      </PermissionGuard>
+                    }
+                  />
+                  <Route
+                    path="/sales-agents"
+                    element={
+                      <PermissionGuard permission="user-list">
+                        <SalesAgentListPage />
+                      </PermissionGuard>
+                    }
+                  />
+                  <Route
+                    path="/sales-agents/add"
+                    element={
+                      <PermissionGuard permission="user-create">
+                        <AddSalesAgentPage />
+                      </PermissionGuard>
+                    }
+                  />
+                  <Route
+                    path="/reports/filter"
+                    element={
+                      <PermissionGuard permission="report-view">
+                        <ReportFilterPage />
+                      </PermissionGuard>
+                    }
+                  />
+                  <Route
+                    path="/reports/due-payments"
+                    element={
+                      <PermissionGuard permission="report-view">
+                        <DuePaymentsPage />
+                      </PermissionGuard>
+                    }
+                  />
+                  <Route
+                    path="/settings/roles"
+                    element={
+                      <PermissionGuard permission="role-list">
+                        <RolesPage />
+                      </PermissionGuard>
+                    }
+                  />
+                  <Route
+                    path="/audit-logs"
+                    element={
+                      <PermissionGuard permission="audit-list">
+                        <AuditLogsPage />
+                      </PermissionGuard>
+                    }
+                  />
                   <Route
                     path="/settings/permissions"
                     element={
-                      <GenericMasterPage
-                        gridId="jsa_permissions"
-                        eyebrow="RBAC Master"
-                        title="Permission Management"
-                        description="Define granular access permission keys"
-                        endpoint="/permissions"
-                        fieldKey="name"
-                        fieldLabel="Permission Name"
-                        placeholder="e.g. campaign-list"
-                        icon={<KeyRound size={18} />}
-                        fallbackData={MOCK_PERMISSIONS}
-                      />
+                      <PermissionGuard permission="permission-list">
+                        <GenericMasterPage
+                          gridId="jsa_permissions"
+                          eyebrow="RBAC Master"
+                          title="Permission Management"
+                          description="Define granular access permission keys"
+                          endpoint="/permissions"
+                          fieldKey="name"
+                          fieldLabel="Permission Name"
+                          placeholder="e.g. campaign-list"
+                          icon={<KeyRound size={18} />}
+                          fallbackData={MOCK_PERMISSIONS}
+                        />
+                      </PermissionGuard>
                     }
                   />
                   <Route
                     path="/settings/tags"
                     element={
-                      <GenericMasterPage
-                        gridId="jsa_tags"
-                        eyebrow="Classification Master"
-                        title="Tag Management"
-                        description="Manage lead segmentation tags"
-                        endpoint="/tags"
-                        fieldKey="name"
-                        fieldLabel="Tag"
-                        placeholder="e.g. 5AM List, CFH - Active"
-                        icon={<Tags size={18} />}
-                        fallbackData={MOCK_TAGS}
-                      />
+                      <PermissionGuard permission="tag-list">
+                        <GenericMasterPage
+                          gridId="jsa_tags"
+                          eyebrow="Classification Master"
+                          title="Tag Management"
+                          description="Manage lead segmentation tags"
+                          endpoint="/tags"
+                          fieldKey="name"
+                          fieldLabel="Tag"
+                          placeholder="e.g. 5AM List, CFH - Active"
+                          icon={<Tags size={18} />}
+                          fallbackData={MOCK_TAGS}
+                        />
+                      </PermissionGuard>
                     }
                   />
                   <Route
                     path="/settings/categories"
                     element={
-                      <GenericMasterPage
-                        gridId="jsa_categories"
-                        eyebrow="Program Master"
-                        title="Category Management"
-                        description="Manage workshop & cohort categories"
-                        endpoint="/categories"
-                        fieldKey="name"
-                        fieldLabel="Category Name"
-                        placeholder="e.g. CFH - Active"
-                        icon={<FolderKanban size={18} />}
-                        fallbackData={MOCK_CATEGORIES}
-                      />
+                      <PermissionGuard permission="category-list">
+                        <GenericMasterPage
+                          gridId="jsa_categories"
+                          eyebrow="Program Master"
+                          title="Category Management"
+                          description="Manage workshop & cohort categories"
+                          endpoint="/categories"
+                          fieldKey="name"
+                          fieldLabel="Category Name"
+                          placeholder="e.g. CFH - Active"
+                          icon={<FolderKanban size={18} />}
+                          fallbackData={MOCK_CATEGORIES}
+                        />
+                      </PermissionGuard>
                     }
                   />
                   <Route
                     path="/settings/business-categories"
                     element={
-                      <GenericMasterPage
-                        gridId="jsa_biz_categories"
-                        eyebrow="Industry Master"
-                        title="Business Category Management"
-                        description="Configure industry verticals for leads"
-                        endpoint="/business-categories"
-                        fieldKey="categoryName"
-                        fieldLabel="Category Name"
-                        placeholder="e.g. B2B (Business-To-Business)"
-                        icon={<FolderKanban size={18} />}
-                        fallbackData={MOCK_BUSINESS_CATEGORIES}
-                      />
+                      <PermissionGuard permission="business-category-list">
+                        <GenericMasterPage
+                          gridId="jsa_biz_categories"
+                          eyebrow="Industry Master"
+                          title="Business Category Management"
+                          description="Configure industry verticals for leads"
+                          endpoint="/business-categories"
+                          fieldKey="categoryName"
+                          fieldLabel="Category Name"
+                          placeholder="e.g. B2B (Business-To-Business)"
+                          icon={<FolderKanban size={18} />}
+                          fallbackData={MOCK_BUSINESS_CATEGORIES}
+                        />
+                      </PermissionGuard>
                     }
                   />
                 </Route>

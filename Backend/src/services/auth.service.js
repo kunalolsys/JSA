@@ -17,6 +17,7 @@ import { env } from "../config/env.js";
 import ApiError from "../utils/ApiError.js";
 import { writeAudit } from "../utils/auditLogger.js";
 import { sendEmail } from "../utils/email.service.js";
+import Role from "../models/Role.model.js"; // file ke top par import karein
 
 const safeUser = (u) => ({
   id: u._id,
@@ -26,6 +27,37 @@ const safeUser = (u) => ({
   role: u.role,
   sources: u.sources,
 });
+
+export async function register({ fullName, email, phoneNumber, password }) {
+  const existing = await User.findOne({
+    email: email.toLowerCase(),
+    isDeleted: false,
+  });
+  if (existing) {
+    throw new ApiError(409, "An account with this email already exists");
+  }
+
+  // Default role assign karein (Sales Person ya koi bhi active role)
+  const defaultRole =
+    (await Role.findOne({ name: "Sales Person", isDeleted: false })) ||
+    (await Role.findOne({ isDeleted: false }));
+
+  if (!defaultRole) {
+    throw new ApiError(500, "Default role not found. Please seed roles first.");
+  }
+
+  const user = await User.create({
+    role: defaultRole._id,
+    fullName,
+    email: email.toLowerCase(),
+    phoneNumber: phoneNumber || null,
+    password: await hashPassword(password),
+    sources: ["Lead"],
+    isActive: true,
+  });
+
+  return safeUser(user);
+}
 export async function login({ email, password, req }) {
   const user = await User.findOne({
     email: email.toLowerCase(),

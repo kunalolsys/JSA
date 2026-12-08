@@ -3,10 +3,11 @@ import app from "./src/app.js";
 import { connectDB, disconnectDB } from "./src/config/db.js";
 import { env } from "./src/config/env.js";
 import logger from "./src/utils/logger.js";
+import { seedSystemRoles } from "./src/seeders/role.seeder.js";
 
 const server = createServer(app);
 await connectDB();
-
+await seedSystemRoles();
 server.listen(env.PORT, () =>
   logger.info({ port: env.PORT }, "JSA CRM API listening"),
 );

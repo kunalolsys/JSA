@@ -1,32 +1,99 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
-import { MOCK_PERMISSIONS, MOCK_ROLES } from "@/lib/mockData";
+import { roleService } from "@/services/role.service";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
 import { GridColumn, CommonDataGrid } from "@/components/CommonDataGrid";
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
 import { COMMON_UI } from "@/theme/tokens";
+import { Pagination, PaginationMeta } from "@/components/Pagination";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 export const RolesPage: React.FC = () => {
   const toast = useToast();
-  const [roles, setRoles] = useState<any[]>(MOCK_ROLES);
+
+  const [roles, setRoles] = useState<any[]>([]);
+  const [allPermissions, setAllPermissions] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
+
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingRole, setEditingRole] = useState<any | null>(null);
   const [roleName, setRoleName] = useState("");
   const [selectedPerms, setSelectedPerms] = useState<string[]>([]);
+  const [nameError, setNameError] = useState("");
+
+  const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(10);
+  const [meta, setMeta] = useState<PaginationMeta>({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 1,
+  });
+
+  const fetchRoles = async (targetPage = page, targetLimit = limit, q = search) => {
+    setLoading(true);
+    try {
+      const res = await roleService.list({
+        page: targetPage,
+        limit: targetLimit,
+        search: q.trim() || undefined,
+      });
+      setRoles(res.data || []);
+      if (res.meta) {
+        const totalCount = res.meta.totalRecords ?? res.meta.total ?? 0;
+        setMeta({
+          page: res.meta.page ?? targetPage,
+          limit: res.meta.limit ?? targetLimit,
+          total: totalCount,
+          totalPages: res.meta.totalPages ?? Math.max(1, Math.ceil(totalCount / targetLimit)),
+        });
+      }
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to load roles.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchPermissions = async () => {
+    try {
+      const list = await roleService.getPermissionsList();
+      setAllPermissions(Array.isArray(list) ? list : []);
+    } catch {
+      setAllPermissions([]);
+    }
+  };
+
+  useEffect(() => {
+    fetchPermissions();
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setPage(1);
+      fetchRoles(1, limit, search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const openCreate = () => {
     setEditingRole(null);
     setRoleName("");
     setSelectedPerms([]);
+    setNameError("");
     setDrawerOpen(true);
   };
 
   const openEdit = (r: any) => {
     setEditingRole(r);
-    setRoleName(r.name);
-    setSelectedPerms((r.permissions || []).map((p: any) => p._id || p));
+    setRoleName(r.name || "");
+    setSelectedPerms(
+      (r.permissions || []).map((p: any) => (typeof p === "object" ? p._id : String(p)))
+    );
+    setNameError("");
     setDrawerOpen(true);
   };
 
@@ -36,30 +103,63 @@ export const RolesPage: React.FC = () => {
     );
   };
 
-  const handleSave = () => {
+  const handleSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!roleName.trim()) {
-      toast.error("Role Name is required.");
+      setNameError("Role Name is required.");
       return;
     }
-    const permObjs = MOCK_PERMISSIONS.filter((p) => selectedPerms.includes(p._id));
-    if (editingRole) {
-      setRoles((prev) =>
-        prev.map((r) =>
-          r._id === editingRole._id
-            ? { ...r, name: roleName.trim(), permissions: permObjs }
-            : r
-        )
-      );
-      toast.success("Role updated!");
-    } else {
-      setRoles((prev) => [
-        ...prev,
-        { _id: `r-${Date.now()}`, name: roleName.trim(), permissions: permObjs },
-      ]);
-      toast.success("Role created!");
+
+    setSaving(true);
+    try {
+      const payload = {
+        name: roleName.trim(),
+        permissions: selectedPerms,
+      };
+
+      if (editingRole) {
+        await roleService.update(editingRole._id, payload);
+        toast.success("Role updated successfully!");
+      } else {
+        await roleService.create(payload);
+        toast.success("Role created successfully!");
+      }
+
+      setDrawerOpen(false);
+      fetchRoles(page, limit, search);
+    } catch (err: any) {
+      const msg = err.response?.data?.message || "Failed to save role.";
+      if (msg.toLowerCase().includes("exist") || msg.toLowerCase().includes("duplicate")) {
+        setNameError(msg);
+      } else {
+        toast.error(msg);
+      }
+    } finally {
+      setSaving(false);
     }
-    setDrawerOpen(false);
   };
+  // 2. Component ke andar states add karein:
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // 3. Delete handler update karein:
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await roleService.remove(deleteTarget._id);
+      toast.success(`Role "${deleteTarget.name}" deleted successfully!`);
+      setDeleteTarget(null);
+      const nextPage = roles.length === 1 && page > 1 ? page - 1 : page;
+      setPage(nextPage);
+      fetchRoles(nextPage, limit, search);
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || "Failed to delete role.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
 
   const columns: GridColumn[] = [
     {
@@ -69,7 +169,7 @@ export const RolesPage: React.FC = () => {
       locked: true,
       accessor: (_, idx) => (
         <span className="font-mono text-xs text-[var(--text-muted)]">
-          {String(idx + 1).padStart(2, "0")}
+          {String((page - 1) * limit + idx + 1).padStart(2, "0")}
         </span>
       ),
     },
@@ -83,20 +183,24 @@ export const RolesPage: React.FC = () => {
       key: "permissions",
       title: "Mapped Permissions",
       render: (r) =>
-        r.name.toLowerCase() === "super admin" ? (
+        String(r.name || "").toLowerCase() === "super admin" ? (
           <span className="rounded-full bg-emerald-500/15 border border-emerald-500/25 text-[#059669] dark:text-[#34D399] px-3 py-1 text-xs font-bold leading-none whitespace-nowrap">
             Full System Access
           </span>
         ) : (r.permissions || []).length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
-            {r.permissions.map((p: any) => (
-              <span
-                key={p._id}
-                className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-semibold leading-none whitespace-nowrap"
-              >
-                {p.name}
-              </span>
-            ))}
+            {r.permissions.map((p: any, idx: number) => {
+              const label = typeof p === "object" ? p.name : String(p);
+              const key = typeof p === "object" ? p._id : `${p}-${idx}`;
+              return (
+                <span
+                  key={key}
+                  className="rounded-full bg-[var(--bg-subtle)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] font-semibold leading-none whitespace-nowrap"
+                >
+                  {label}
+                </span>
+              );
+            })}
           </div>
         ) : (
           <span className="text-xs text-[var(--text-muted)]">No permissions mapped</span>
@@ -113,16 +217,15 @@ export const RolesPage: React.FC = () => {
           <button
             type="button"
             onClick={() => openEdit(r)}
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] cursor-pointer"
+            title="Edit Role"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[#10B981] cursor-pointer"
           >
             <Pencil size={14} />
           </button>
           <button
             type="button"
-            onClick={() => {
-              setRoles((prev) => prev.filter((x) => x._id !== r._id));
-              toast.success("Role deleted!");
-            }}
+            onClick={() => setDeleteTarget(r)}
+            title="Delete Role"
             className="p-1.5 rounded-lg hover:bg-rose-500/10 text-rose-500 cursor-pointer"
           >
             <Trash2 size={14} />
@@ -131,10 +234,6 @@ export const RolesPage: React.FC = () => {
       ),
     },
   ];
-
-  const filtered = roles.filter((r) =>
-    r.name.toLowerCase().includes(search.toLowerCase())
-  );
 
   return (
     <div>
@@ -154,10 +253,25 @@ export const RolesPage: React.FC = () => {
         <CommonDataGrid
           gridId="jsa_roles"
           columns={columns}
-          data={filtered}
+          data={roles}
+          loading={loading}
           searchValue={search}
           onSearchChange={setSearch}
           searchPlaceholder="Search roles..."
+          onRefresh={() => fetchRoles(page, limit, search)}
+          hidePagination
+        />
+        <Pagination
+          meta={meta}
+          onPageChange={(newPage) => {
+            setPage(newPage);
+            fetchRoles(newPage, limit, search);
+          }}
+          onLimitChange={(newLimit) => {
+            setLimit(newLimit);
+            setPage(1);
+            fetchRoles(1, newLimit, search);
+          }}
         />
       </div>
 
@@ -165,6 +279,7 @@ export const RolesPage: React.FC = () => {
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         title={editingRole ? "Edit Role" : "Create New Role"}
+        subtitle="Configure role title and mapped RBAC permissions"
         icon={<ShieldCheck size={18} />}
         footer={
           <>
@@ -177,50 +292,102 @@ export const RolesPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={handleSave}
+              disabled={saving}
+              onClick={() => handleSave()}
               className={COMMON_UI.pillBtnPrimary}
             >
-              Save Role
+              {saving ? "Saving..." : editingRole ? "Update Role" : "Save Role"}
             </button>
           </>
         }
       >
-        <div className="flex flex-col gap-4">
+        <form onSubmit={handleSave} className="flex flex-col gap-4">
           <div>
             <label className="block text-xs font-bold mb-1.5">Role Name *</label>
             <input
               type="text"
               value={roleName}
-              onChange={(e) => setRoleName(e.target.value)}
+              onChange={(e) => {
+                setRoleName(e.target.value);
+                if (nameError) setNameError("");
+              }}
               placeholder="e.g. Sales Manager"
-              className={COMMON_UI.inputBase}
+              className={`${COMMON_UI.inputBase} ${nameError ? "!border-rose-500 focus:!ring-rose-500/20" : ""
+                }`}
             />
+            {nameError && (
+              <p className="text-[11.5px] font-medium text-rose-500 mt-1 m-0">
+                {nameError}
+              </p>
+            )}
           </div>
 
           <div>
-            <label className="block text-xs font-bold mb-2">Assign Permissions</label>
-            <div className="flex flex-wrap gap-2">
-              {MOCK_PERMISSIONS.map((p) => {
-                const active = selectedPerms.includes(p._id);
-                return (
-                  <button
-                    key={p._id}
-                    type="button"
-                    onClick={() => togglePerm(p._id)}
-                    className={`rounded-full px-3.5 py-1.5 text-xs font-semibold leading-none whitespace-nowrap cursor-pointer transition-all ${
-                      active
-                        ? "bg-[#10B981] text-white"
-                        : "border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-secondary)]"
-                    }`}
-                  >
-                    {p.name}
-                  </button>
-                );
-              })}
+            <div className="flex items-center justify-between mb-2">
+              <label className="block text-xs font-bold">Assign Permissions</label>
+              {allPermissions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedPerms(
+                      selectedPerms.length === allPermissions.length
+                        ? []
+                        : allPermissions.map((p) => p._id)
+                    )
+                  }
+                  className="text-[11px] font-semibold text-[#059669] dark:text-[#34D399] hover:underline cursor-pointer"
+                >
+                  {selectedPerms.length === allPermissions.length
+                    ? "Deselect All"
+                    : "Select All"}
+                </button>
+              )}
             </div>
+
+            {allPermissions.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)] m-0">
+                No permissions found. Create permissions first under Masters → Permissions.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {allPermissions.map((p) => {
+                  const active = selectedPerms.includes(p._id);
+                  return (
+                    <button
+                      key={p._id}
+                      type="button"
+                      onClick={() => togglePerm(p._id)}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold leading-none whitespace-nowrap cursor-pointer transition-all ${active
+                        ? "bg-[#10B981] text-white shadow-xs"
+                        : "border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+                        }`}
+                    >
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
+        </form>
       </SlideOverDrawer>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+        loading={deleting}
+        title="Delete System Role?"
+        confirmText="Yes, Delete Role"
+        description={
+          <>
+            Are you sure you want to delete{" "}
+            <strong className="font-bold text-[var(--text-primary)]">
+              "{deleteTarget?.name}"
+            </strong>
+            ? Users assigned to this role may lose access permissions.
+          </>
+        }
+      />
     </div>
   );
 };

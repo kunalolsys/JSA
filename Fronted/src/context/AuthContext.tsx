@@ -52,14 +52,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .getMe()
       .then((profile) => {
         if (profile) {
-          setUser(profile);
+          setUser((prev) => ({ ...prev, ...profile }));
           localStorage.setItem("jsa_crm_user", JSON.stringify(profile));
         }
       })
       .catch((err) => {
         const status = err?.response?.status;
-        // Sirf tab logout karein jab backend explicitly 401/403 bole (token invalid/revoked)
-        // Server crash (500/502/503) ya Network Error (!err.response) par logout NA karein!
         if (status === 401 || status === 403) {
           localStorage.removeItem("jsa_access_token");
           localStorage.removeItem("jsa_crm_user");
@@ -71,6 +69,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setInitializing(false);
       });
   }, [accessToken]);
+
+  useEffect(() => {
+    const onAuthExpired = () => {
+      setAccessToken(null);
+      setUser(null);
+    };
+    window.addEventListener("jsa:auth-expired", onAuthExpired);
+    return () => window.removeEventListener("jsa:auth-expired", onAuthExpired);
+  }, []);
 
   // Multi-tab logout sync (agar ek tab me logout ho to baaki tabs bhi logout ho jayein)
   useEffect(() => {

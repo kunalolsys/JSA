@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Columns3,
   GripVertical,
   Pin,
@@ -25,6 +29,14 @@ export interface GridColumn<T = any> {
   defaultVisible?: boolean;
 }
 
+export interface GridPaginationMeta {
+  page: number;
+  limit: number;
+  total?: number;
+  totalRecords?: number;
+  totalPages: number;
+}
+
 interface GridPrefs {
   order: string[];
   hiddenKeys: string[];
@@ -45,6 +57,18 @@ interface CommonDataGridProps<T extends Record<string, any>> {
   toolbarExtras?: React.ReactNode;
   enableSelection?: boolean;
   onBulkDelete?: (selectedIds: string[]) => void;
+  /** Optional server-side pagination config. Omit for automatic client-side pagination. */
+  pagination?: {
+    meta: GridPaginationMeta;
+    onPageChange: (page: number) => void;
+    onLimitChange?: (limit: number) => void;
+    pageSizeOptions?: number[];
+    showQuickJump?: boolean;
+  };
+  /** Deprecated: kept optional so existing pages don't break */
+  hidePagination?: boolean;
+  /** Fixed viewport height so parent card & pagination never jump */
+  tableHeight?: string;
 }
 
 export function CommonDataGrid<T extends Record<string, any>>({
@@ -60,6 +84,9 @@ export function CommonDataGrid<T extends Record<string, any>>({
   toolbarExtras,
   enableSelection = false,
   onBulkDelete,
+  pagination,
+  hidePagination = false,
+  tableHeight = "calc(100vh - 335px)",
 }: CommonDataGridProps<T>) {
   const storageKey = `jsa_crm_grid_${gridId}`;
   const defaultOrder = useMemo(() => columns.map((c) => c.key), [columns]);
@@ -104,28 +131,80 @@ export function CommonDataGrid<T extends Record<string, any>>({
   const [draggedKey, setDraggedKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
 
+  // Client-side pagination fallback states
+  const [clientPage, setClientPage] = useState(1);
+  const [clientLimit, setClientLimit] = useState(10);
+
+  // Pagination UI states
+  const [limitOpen, setLimitOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const limitDropdownRef = useRef<HTMLDivElement>(null);
+
+  const isServerPaginated = Boolean(pagination);
+  const activePage = isServerPaginated ? pagination!.meta.page || 1 : clientPage;
+  const activeLimit = isServerPaginated ? pagination!.meta.limit || 10 : clientLimit;
+  const activeTotal = isServerPaginated
+    ? pagination!.meta.totalRecords ?? pagination!.meta.total ?? data.length
+    : data.length;
+  const activeTotalPages = Math.max(
+    1,
+    isServerPaginated
+      ? pagination!.meta.totalPages || Math.ceil(activeTotal / activeLimit) || 1
+      : Math.ceil(activeTotal / activeLimit) || 1
+  );
+  const pageSizeOptions = pagination?.pageSizeOptions || [5, 10, 20, 50, 100];
+  const showQuickJump = pagination?.showQuickJump ?? true;
+
+  const [jumpInput, setJumpInput] = useState(String(activePage));
+
+  useEffect(() => {
+    setJumpInput(String(activePage));
+  }, [activePage]);
 
   useEffect(() => {
     localStorage.setItem(storageKey, JSON.stringify(prefs));
   }, [prefs, storageKey]);
 
   useEffect(() => {
-    setPage(1);
-  }, [data.length, searchValue]);
+    if (!isServerPaginated) {
+      setClientPage(1);
+    }
+  }, [data.length, searchValue, isServerPaginated]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
         setPopoverOpen(false);
       }
+      if (
+        limitDropdownRef.current &&
+        !limitDropdownRef.current.contains(e.target as Node)
+      ) {
+        setLimitOpen(false);
+      }
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const handlePageChange = (newPage: number) => {
+    const clamped = Math.max(1, Math.min(activeTotalPages, newPage));
+    if (isServerPaginated) {
+      pagination!.onPageChange(clamped);
+    } else {
+      setClientPage(clamped);
+    }
+  };
+
+  const handleLimitChange = (newLimit: number) => {
+    if (isServerPaginated) {
+      pagination!.onLimitChange?.(newLimit);
+    } else {
+      setClientLimit(newLimit);
+      setClientPage(1);
+    }
+  };
 
   const reorderColumns = (fromKey: string, toKey: string) => {
     if (!fromKey || !toKey || fromKey === toKey) return;
@@ -194,11 +273,11 @@ export function CommonDataGrid<T extends Record<string, any>>({
     return offsets;
   }, [visibleColumns, prefs.pinnedKeys, enableSelection]);
 
-  const totalPages = Math.max(1, Math.ceil(data.length / pageSize));
   const paginatedRows = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return data.slice(start, start + pageSize);
-  }, [data, page, pageSize]);
+    if (isServerPaginated || hidePagination) return data;
+    const start = (activePage - 1) * activeLimit;
+    return data.slice(start, start + activeLimit);
+  }, [data, activePage, activeLimit, isServerPaginated, hidePagination]);
 
   const allCurrentSelected =
     paginatedRows.length > 0 &&
@@ -223,7 +302,48 @@ export function CommonDataGrid<T extends Record<string, any>>({
     );
   };
 
+  const getPageNumbers = (): (number | "...")[] => {
+    if (activeTotalPages <= 7) {
+      return Array.from({ length: activeTotalPages }, (_, i) => i + 1);
+    }
+    if (activePage <= 3) {
+      return [1, 2, 3, 4, "...", activeTotalPages];
+    }
+    if (activePage >= activeTotalPages - 2) {
+      return [
+        1,
+        "...",
+        activeTotalPages - 3,
+        activeTotalPages - 2,
+        activeTotalPages - 1,
+        activeTotalPages,
+      ];
+    }
+    return [1, "...", activePage - 1, activePage, activePage + 1, "...", activeTotalPages];
+  };
+
+  const handleQuickJump = (e: React.FormEvent) => {
+    e.preventDefault();
+    const target = Number(jumpInput);
+    if (
+      !Number.isNaN(target) &&
+      target >= 1 &&
+      target <= activeTotalPages &&
+      target !== activePage
+    ) {
+      handlePageChange(target);
+    } else {
+      setJumpInput(String(activePage));
+    }
+  };
+
   const rowPadClass = prefs.density === "compact" ? "py-2.5" : "py-3.5";
+  const iconBtnClass =
+    "inline-flex items-center justify-center h-8 w-8 rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[#10B981]/50 hover:bg-[#10B981]/10 hover:text-[#059669] dark:hover:text-[#34D399] disabled:opacity-35 disabled:pointer-events-none transition-all cursor-pointer active:scale-95";
+
+  const startRecord = activeTotal === 0 ? 0 : (activePage - 1) * activeLimit + 1;
+  const endRecord = Math.min(activePage * activeLimit, activeTotal);
+  const canChangeLimit = !isServerPaginated || Boolean(pagination?.onLimitChange);
 
   return (
     <div className="flex flex-col gap-4">
@@ -288,7 +408,10 @@ export function CommonDataGrid<T extends Record<string, any>>({
               title="Refresh dataset"
               className={COMMON_UI.pillBtnGhost}
             >
-              <RefreshCw size={14} className={loading ? "animate-spin text-[#10B981]" : ""} />
+              <RefreshCw
+                size={14}
+                className={loading ? "animate-spin text-[#10B981]" : ""}
+              />
             </button>
           )}
 
@@ -399,11 +522,10 @@ export function CommonDataGrid<T extends Record<string, any>>({
                           key={d}
                           type="button"
                           onClick={() => setPrefs((p) => ({ ...p, density: d }))}
-                          className={`px-2.5 py-1 rounded-full capitalize font-semibold leading-none cursor-pointer transition-all ${
-                            prefs.density === d
-                              ? "bg-[#10B981] text-white"
-                              : "text-[var(--text-secondary)]"
-                          }`}
+                          className={`px-2.5 py-1 rounded-full capitalize font-semibold leading-none cursor-pointer transition-all ${prefs.density === d
+                            ? "bg-[#10B981] text-white"
+                            : "text-[var(--text-secondary)]"
+                            }`}
                         >
                           {d}
                         </button>
@@ -417,13 +539,16 @@ export function CommonDataGrid<T extends Record<string, any>>({
         </div>
       </div>
 
-      {/* Theme-Matched Table Surface with Emerald Accent Header Bar */}
-      <div className="w-full overflow-x-auto rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-[0_2px_12px_-2px_rgba(16,185,129,0.06)]">
+      {/* Fixed-Height Scrollable Table Container (Parent never resizes) */}
+      <div
+        style={{ height: tableHeight, minHeight: "340px" }}
+        className="w-full overflow-auto rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-[0_2px_12px_-2px_rgba(16,185,129,0.06)] flex flex-col justify-between"
+      >
         <table className="w-full border-collapse text-left">
-          <thead>
-            <tr className="bg-[var(--grid-header)] border-b-2 border-[#10B981]/30">
+          <thead className="sticky top-0 z-20 bg-[var(--grid-header)] shadow-[0_2px_0_0_rgba(16,185,129,0.28)]">
+            <tr>
               {enableSelection && (
-                <th className="sticky left-0 z-20 w-11 px-3.5 py-3.5 bg-[var(--grid-header)]">
+                <th className="sticky left-0 z-30 w-11 px-3.5 py-3.5 bg-[var(--grid-header)]">
                   <input
                     type="checkbox"
                     checked={allCurrentSelected}
@@ -462,22 +587,19 @@ export function CommonDataGrid<T extends Record<string, any>>({
                       minWidth: col.width || 150,
                       left: isPinned ? leftOffset : undefined,
                     }}
-                    className={`group px-3.5 py-3.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#065F46] dark:text-[#A7F3D0] select-none cursor-grab whitespace-nowrap transition-colors ${
-                      isPinned
-                        ? "sticky z-20 bg-[var(--grid-header)] shadow-[2px_0_8px_-2px_rgba(16,185,129,0.12)]"
-                        : ""
-                    } ${draggedKey === col.key ? "crm-th-dragging" : ""} ${
-                      overKey === col.key ? "crm-th-over" : ""
-                    }`}
+                    className={`group px-3.5 py-3.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#065F46] dark:text-[#A7F3D0] bg-[var(--grid-header)] select-none cursor-grab whitespace-nowrap transition-colors ${isPinned
+                      ? "sticky z-30 shadow-[2px_0_8px_-2px_rgba(16,185,129,0.12)]"
+                      : ""
+                      } ${draggedKey === col.key ? "crm-th-dragging" : ""} ${overKey === col.key ? "crm-th-over" : ""
+                      }`}
                   >
                     <div
-                      className={`inline-flex items-center gap-1.5 ${
-                        col.align === "center"
-                          ? "justify-center w-full"
-                          : col.align === "right"
-                            ? "justify-end w-full"
-                            : ""
-                      }`}
+                      className={`inline-flex items-center gap-1.5 ${col.align === "center"
+                        ? "justify-center w-full"
+                        : col.align === "right"
+                          ? "justify-end w-full"
+                          : ""
+                        }`}
                     >
                       <GripVertical
                         size={12}
@@ -494,7 +616,7 @@ export function CommonDataGrid<T extends Record<string, any>>({
 
           <tbody className="divide-y divide-[var(--border-color)] text-[13px]">
             {loading ? (
-              Array.from({ length: 5 }).map((_, idx) => (
+              Array.from({ length: 6 }).map((_, idx) => (
                 <tr key={idx} className="animate-pulse">
                   {enableSelection && (
                     <td className="px-3.5 py-3.5">
@@ -512,7 +634,7 @@ export function CommonDataGrid<T extends Record<string, any>>({
               <tr>
                 <td
                   colSpan={visibleColumns.length + (enableSelection ? 1 : 0)}
-                  className="py-12 text-center text-sm text-[var(--text-muted)]"
+                  className="py-16 text-center text-sm text-[var(--text-muted)]"
                 >
                   No matching records found.
                 </td>
@@ -522,19 +644,21 @@ export function CommonDataGrid<T extends Record<string, any>>({
                 const id = String(row[rowKey] || rowIdx);
                 const isSelected = selectedIds.includes(id);
                 const isEven = rowIdx % 2 === 1;
+                const rowIndex = isServerPaginated
+                  ? (activePage - 1) * activeLimit + rowIdx
+                  : (activePage - 1) * activeLimit + rowIdx;
                 return (
                   <motion.tr
                     key={id}
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.18, delay: Math.min(rowIdx * 0.025, 0.25) }}
-                    className={`transition-colors hover:bg-[var(--grid-hover)] ${
-                      isSelected
-                        ? "bg-emerald-500/10"
-                        : isEven
-                          ? "bg-[var(--bg-subtle)]/35"
-                          : "bg-[var(--bg-card)]"
-                    }`}
+                    transition={{ duration: 0.16, delay: Math.min(rowIdx * 0.015, 0.18) }}
+                    className={`transition-colors hover:bg-[var(--grid-hover)] ${isSelected
+                      ? "bg-emerald-500/10"
+                      : isEven
+                        ? "bg-[var(--bg-subtle)]/35"
+                        : "bg-[var(--bg-card)]"
+                      }`}
                   >
                     {enableSelection && (
                       <td
@@ -553,9 +677,9 @@ export function CommonDataGrid<T extends Record<string, any>>({
                       const isPinned = prefs.pinnedKeys.includes(col.key);
                       const leftOffset = stickyLeftOffsets[col.key];
                       const cellContent = col.render
-                        ? col.render(row, (page - 1) * pageSize + rowIdx)
+                        ? col.render(row, rowIndex)
                         : col.accessor
-                          ? col.accessor(row, (page - 1) * pageSize + rowIdx)
+                          ? col.accessor(row, rowIndex)
                           : row[col.key] ?? "—";
 
                       return (
@@ -564,17 +688,15 @@ export function CommonDataGrid<T extends Record<string, any>>({
                           style={{
                             left: isPinned ? leftOffset : undefined,
                           }}
-                          className={`px-3.5 ${rowPadClass} text-[var(--text-primary)] ${
-                            isPinned
-                              ? "sticky z-10 bg-inherit shadow-[2px_0_8px_-2px_rgba(0,0,0,0.05)]"
-                              : ""
-                          } ${
-                            col.align === "center"
+                          className={`px-3.5 ${rowPadClass} text-[var(--text-primary)] ${isPinned
+                            ? "sticky z-10 bg-inherit shadow-[2px_0_8px_-2px_rgba(0,0,0,0.05)]"
+                            : ""
+                            } ${col.align === "center"
                               ? "text-center"
                               : col.align === "right"
                                 ? "text-right"
                                 : ""
-                          }`}
+                            }`}
                         >
                           {cellContent}
                         </td>
@@ -588,77 +710,175 @@ export function CommonDataGrid<T extends Record<string, any>>({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
-        <div className="flex items-center gap-2.5">
-          <span>
-            Showing{" "}
-            <strong className="text-[var(--text-primary)]">
-              {data.length === 0 ? 0 : (page - 1) * pageSize + 1}
-            </strong>
-            –
-            <strong className="text-[var(--text-primary)]">
-              {Math.min(page * pageSize, data.length)}
-            </strong>{" "}
-            of <strong className="text-[var(--text-primary)]">{data.length}</strong>{" "}
-            results
-          </span>
+      {/* Fixed-Position Pill Pagination Bar */}
+      {!hidePagination && activeTotal > 0 && (
+        <div className="flex flex-col lg:flex-row items-center justify-between gap-3.5 pt-3 border-t border-[var(--border-color)] shrink-0">
+          {/* Left: Summary Badge + Custom Rows-Per-Page Dropdown */}
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 text-xs">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)]/90 border border-[var(--border-color)] px-3.5 py-1.5 text-[var(--text-secondary)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+              <span>
+                Showing{" "}
+                <strong className="font-bold text-[var(--text-primary)]">
+                  {startRecord}
+                </strong>
+                –
+                <strong className="font-bold text-[var(--text-primary)]">
+                  {endRecord}
+                </strong>{" "}
+                of{" "}
+                <strong className="font-bold text-[var(--text-primary)]">
+                  {activeTotal}
+                </strong>
+              </span>
+            </div>
 
-          <select
-            value={pageSize}
-            onChange={(e) => {
-              setPageSize(Number(e.target.value));
-              setPage(1);
-            }}
-            className="rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold outline-none cursor-pointer"
-          >
-            {[10, 25, 50, 100].map((s) => (
-              <option key={s} value={s}>
-                {s} / page
-              </option>
-            ))}
-          </select>
-        </div>
+            {canChangeLimit && (
+              <div className="relative" ref={limitDropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setLimitOpen((o) => !o)}
+                  className="inline-flex items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[#10B981]/50 px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] shadow-2xs transition-all cursor-pointer"
+                >
+                  <span className="text-[var(--text-muted)] font-medium">Rows:</span>
+                  <span className="font-bold text-[#059669] dark:text-[#34D399]">
+                    {activeLimit}
+                  </span>
+                  <ChevronDown
+                    size={13}
+                    className={`text-[var(--text-muted)] transition-transform duration-200 ${limitOpen ? "rotate-180 text-[#10B981]" : ""
+                      }`}
+                  />
+                </button>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="w-8 h-8 rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] flex items-center justify-center disabled:opacity-40 hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
-          >
-            <ChevronLeft size={14} />
-          </button>
+                <AnimatePresence>
+                  {limitOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                      transition={{ duration: 0.15 }}
+                      className="absolute bottom-full left-0 mb-2 w-36 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] p-1.5 shadow-xl z-40"
+                    >
+                      {pageSizeOptions.map((size) => {
+                        const active = size === activeLimit;
+                        return (
+                          <button
+                            key={size}
+                            type="button"
+                            onClick={() => {
+                              handleLimitChange(size);
+                              setLimitOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${active
+                              ? "bg-[#10B981]/15 text-[#059669] dark:text-[#34D399] font-bold"
+                              : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                              }`}
+                          >
+                            <span>{size} / page</span>
+                            {active && <Check size={13} className="text-[#10B981]" />}
+                          </button>
+                        );
+                      })}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+          </div>
 
-          {Array.from({ length: totalPages }).map((_, idx) => {
-            const pNum = idx + 1;
-            const active = pNum === page;
-            return (
+          {/* Right: Pill Page Navigation + Quick Page Jump */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="inline-flex items-center gap-1">
               <button
-                key={pNum}
                 type="button"
-                onClick={() => setPage(pNum)}
-                className={`w-8 h-8 rounded-full text-xs font-bold leading-none transition-all cursor-pointer shrink-0 ${
-                  active
-                    ? "bg-[#10B981] text-white shadow-sm"
-                    : "border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                }`}
+                title="First Page"
+                disabled={activePage <= 1}
+                onClick={() => handlePageChange(1)}
+                className={iconBtnClass}
               >
-                {pNum}
+                <ChevronsLeft size={14} />
               </button>
-            );
-          })}
 
-          <button
-            type="button"
-            disabled={page >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="w-8 h-8 rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] flex items-center justify-center disabled:opacity-40 hover:bg-[var(--bg-subtle)] cursor-pointer shrink-0"
-          >
-            <ChevronRight size={14} />
-          </button>
+              <button
+                type="button"
+                title="Previous Page"
+                disabled={activePage <= 1}
+                onClick={() => handlePageChange(activePage - 1)}
+                className={iconBtnClass}
+              >
+                <ChevronLeft size={14} />
+              </button>
+
+              {/* Grouped Pill Track for Page Numbers (Crisp CSS active pill, no layoutId jump) */}
+              <div className="inline-flex items-center gap-1 rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/75 p-1 mx-0.5">
+                {getPageNumbers().map((item, idx) =>
+                  item === "..." ? (
+                    <span
+                      key={`ellipsis-${idx}`}
+                      className="px-2 text-xs font-bold text-[var(--text-muted)] select-none"
+                    >
+                      •••
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => handlePageChange(item)}
+                      className={`h-7 min-w-[28px] px-2.5 rounded-full text-xs font-bold transition-all duration-150 cursor-pointer active:scale-95 ${activePage === item
+                        ? "bg-[#10B981] text-white shadow-[0_2px_8px_rgba(16,185,129,0.35)]"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
+                        }`}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+              </div>
+
+              <button
+                type="button"
+                title="Next Page"
+                disabled={activePage >= activeTotalPages}
+                onClick={() => handlePageChange(activePage + 1)}
+                className={iconBtnClass}
+              >
+                <ChevronRight size={14} />
+              </button>
+
+              <button
+                type="button"
+                title="Last Page"
+                disabled={activePage >= activeTotalPages}
+                onClick={() => handlePageChange(activeTotalPages)}
+                className={iconBtnClass}
+              >
+                <ChevronsRight size={14} />
+              </button>
+            </div>
+
+            {/* Quick Page Jump */}
+            {showQuickJump && activeTotalPages > 1 && (
+              <form
+                onSubmit={handleQuickJump}
+                className="hidden sm:inline-flex items-center gap-1.5 pl-2 border-l border-[var(--border-color)] text-xs text-[var(--text-muted)]"
+              >
+                <span>Go to</span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={jumpInput}
+                  onChange={(e) => setJumpInput(e.target.value.replace(/\D/g, ""))}
+                  onBlur={handleQuickJump}
+                  aria-label="Jump to page"
+                  className="w-11 h-7 rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] text-center text-xs font-bold text-[var(--text-primary)] outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/15 transition-all"
+                />
+                <span>/ {activeTotalPages}</span>
+              </form>
+            )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

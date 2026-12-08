@@ -1,4 +1,5 @@
 export const PERMISSIONS = [
+  "dashboard-view",
   "user-list",
   "user-create",
   "user-edit",
