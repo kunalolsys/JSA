@@ -1,0 +1,12 @@
+import { Router } from "express";
+import * as c from "../controllers/user.controller.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { checkPermission } from "../middlewares/rbac.middleware.js";
+const r = Router();
+r.get("/", checkPermission("user-list"), asyncHandler(c.list));
+r.post("/", checkPermission("user-create"), asyncHandler(c.create));
+r.get("/:id", checkPermission("user-list"), asyncHandler(c.get));
+r.put("/:id", checkPermission("user-edit"), asyncHandler(c.update));
+r.delete("/:id", checkPermission("user-delete"), asyncHandler(c.remove));
+r.patch("/:id/restore", checkPermission("user-edit"), asyncHandler(c.restore));
+export default r;

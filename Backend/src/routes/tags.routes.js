@@ -1,0 +1,15 @@
+import { Router } from "express";
+import service from "../services/tags.service.js";
+import { makeMasterController } from "../controllers/master.controller.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+import { checkPermission } from "../middlewares/rbac.middleware.js";
+const r = Router();
+const c = makeMasterController(service, "Tag");
+r.get("/dropdown", checkPermission("tag-list"), asyncHandler(c.dropdown));
+r.get("/", checkPermission("tag-list"), asyncHandler(c.list));
+r.post("/", checkPermission("tag-create"), asyncHandler(c.create));
+r.get("/:id", checkPermission("tag-list"), asyncHandler(c.get));
+r.put("/:id", checkPermission("tag-edit"), asyncHandler(c.update));
+r.delete("/:id", checkPermission("tag-delete"), asyncHandler(c.remove));
+r.patch("/:id/restore", checkPermission("tag-edit"), asyncHandler(c.restore));
+export default r;
