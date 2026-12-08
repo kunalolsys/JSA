@@ -1,65 +1,43 @@
 import React from "react";
-import { Typography } from "antd";
-import { useThemeTokens } from "@/context/ThemeContext";
-
-const { Title, Text } = Typography;
+import { motion } from "framer-motion";
 
 interface PageHeaderProps {
+  eyebrow?: string;
   title: string;
   description?: string;
-  badge?: React.ReactNode;
   actions?: React.ReactNode;
 }
 
 export const PageHeader: React.FC<PageHeaderProps> = ({
+  eyebrow,
   title,
   description,
-  badge,
   actions,
 }) => {
-  const { tokens } = useThemeTokens();
-
   return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        flexWrap: "wrap",
-        gap: 16,
-        marginBottom: 20,
-      }}
+    <motion.div
+      initial={{ opacity: 0, y: -10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 320, damping: 26 }}
+      className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6"
     >
       <div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Title
-            level={4}
-            style={{
-              margin: 0,
-              fontFamily: tokens.fonts.heading,
-              fontWeight: 700,
-              color: tokens.colors.surface.textPrimary,
-              letterSpacing: "-0.02em",
-            }}
-          >
-            {title}
-          </Title>
-          {badge}
-        </div>
+        {eyebrow && (
+          <div className="inline-flex items-center gap-2 rounded-full bg-emerald-500/12 border border-emerald-500/20 text-[#059669] dark:text-[#34D399] px-3 py-1 text-[11px] font-bold uppercase tracking-wider mb-1.5 leading-none">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+            {eyebrow}
+          </div>
+        )}
+        <h1 className="text-2xl md:text-[26px] font-extrabold tracking-tight text-[var(--text-primary)] m-0 leading-tight">
+          {title}
+        </h1>
         {description && (
-          <Text
-            style={{
-              fontSize: 13,
-              color: tokens.colors.surface.textSecondary,
-              display: "block",
-              marginTop: 2,
-            }}
-          >
+          <p className="text-[13px] text-[var(--text-secondary)] mt-1 m-0">
             {description}
-          </Text>
+          </p>
         )}
       </div>
-      {actions && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>{actions}</div>}
-    </div>
+      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
+    </motion.div>
   );
 };

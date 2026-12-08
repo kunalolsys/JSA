@@ -1,48 +1,45 @@
 import React, { useEffect, useState } from "react";
-import { Button, Card, Space, Tag, Typography } from "antd";
-import {
-  FileAddOutlined,
-  ImportOutlined,
-} from "@ant-design/icons";
+import { Eye, FilePlus2, MessageCircle, Upload } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { MOCK_LEADS } from "@/lib/mockData";
+import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { CommonDataTable, CustomizableColumn } from "@/components/CommonDataTable";
-import { CommonCodeBadge } from "@/components/CommonCodeBadge";
-import { CommonStatusTag } from "@/components/CommonStatusTag";
-import { CommonImportModal } from "@/components/CommonImportModal";
-import { useThemeTokens } from "@/context/ThemeContext";
-
-const { Text } = Typography;
+import { GridColumn, SyneticaDataGrid } from "@/components/SyneticaDataGrid";
+import { CodePill } from "@/components/CodePill";
+import { StatusPill } from "@/components/StatusPill";
+import { LeadDetailDrawer } from "@/components/LeadDetailDrawer";
+import { ImportModal } from "@/components/ImportModal";
+import { COMMON_UI } from "@/theme/tokens";
 
 export const LeadListPage: React.FC = () => {
-  const { tokens } = useThemeTokens();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [leads, setLeads] = useState<any[]>(MOCK_LEADS);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [selectedLead, setSelectedLead] = useState<any | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
-  const fetchLeads = async (searchQuery = search) => {
+  const fetchLeads = async (q = search) => {
     setLoading(true);
     try {
       const res = await api.get("/leads", {
-        params: { page: 1, limit: 100, search: searchQuery || undefined },
+        params: { page: 1, limit: 100, search: q || undefined },
       });
       setLeads(res.data?.data || []);
     } catch {
-      const q = searchQuery.trim().toLowerCase();
+      const query = q.trim().toLowerCase();
       setLeads(
-        q
+        query
           ? MOCK_LEADS.filter(
               (l) =>
-                l.businessOwnerName.toLowerCase().includes(q) ||
-                l.email.toLowerCase().includes(q) ||
-                l.whatsappNumber.toLowerCase().includes(q) ||
-                l.companyName.toLowerCase().includes(q) ||
-                l.code.toLowerCase().includes(q)
+                l.businessOwnerName.toLowerCase().includes(query) ||
+                l.email.toLowerCase().includes(query) ||
+                l.whatsappNumber.toLowerCase().includes(query) ||
+                l.companyName.toLowerCase().includes(query) ||
+                l.code.toLowerCase().includes(query)
             )
           : MOCK_LEADS
       );
@@ -52,186 +49,167 @@ export const LeadListPage: React.FC = () => {
   };
 
   useEffect(() => {
-    const t = setTimeout(() => fetchLeads(search), 250);
+    const t = setTimeout(() => fetchLeads(search), 220);
     return () => clearTimeout(t);
   }, [search]);
 
-  // All 15+ columns from screenshot with drag-and-drop & column visibility support
-  const columns: CustomizableColumn[] = [
+  const handleBulkDelete = (ids: string[]) => {
+    setLeads((prev) => prev.filter((item) => !ids.includes(item._id)));
+    toast.success(`Removed ${ids.length} selected lead(s).`);
+  };
+
+  const columns: GridColumn[] = [
     {
       key: "code",
       title: "Code",
-      dataIndex: "code",
-      width: 130,
-      fixed: "left",
+      width: 135,
+      pinned: true,
       locked: true,
-      render: (code: string) => <CommonCodeBadge code={code} />,
+      render: (row) => <CodePill code={row.code} />,
     },
     {
       key: "businessOwnerName",
-      title: "Business Owner Name",
-      dataIndex: "businessOwnerName",
-      width: 200,
-      render: (val: string) => (
-        <Text strong style={{ color: tokens.colors.surface.textPrimary }}>
-          {val || "—"}
-        </Text>
+      title: "Business Owner",
+      width: 235,
+      render: (row) => (
+        <div
+          onClick={() => setSelectedLead(row)}
+          className="flex items-center gap-2.5 cursor-pointer group"
+        >
+          <div className="w-8 h-8 rounded-full bg-emerald-500/15 border border-emerald-500/25 text-[#059669] dark:text-[#34D399] font-bold text-xs flex items-center justify-center shrink-0">
+            {(row.businessOwnerName || "U").charAt(0)}
+          </div>
+          <div>
+            <div className="font-bold text-[13px] group-hover:text-[#10B981] transition-colors">
+              {row.businessOwnerName}
+            </div>
+            <div className="text-[11px] text-[var(--text-muted)]">
+              {row.designation || "Owner"}
+            </div>
+          </div>
+        </div>
       ),
-    },
-    {
-      key: "email",
-      title: "Email",
-      dataIndex: "email",
-      width: 220,
-      render: (val: string) => val || "—",
     },
     {
       key: "whatsappNumber",
       title: "WhatsApp No",
-      dataIndex: "whatsappNumber",
-      width: 150,
+      width: 165,
+      render: (row) => (
+        <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#059669] dark:text-[#34D399]">
+          <MessageCircle size={13} className="text-[#10B981]" />
+          {row.whatsappNumber}
+        </span>
+      ),
     },
-    {
-      key: "mobileNumber",
-      title: "Contact No2",
-      dataIndex: "mobileNumber",
-      width: 150,
-      render: (val: string) => val || "NA",
-    },
+    { key: "email", title: "Email", width: 220 },
+    { key: "mobileNumber", title: "Contact No2", width: 150 },
     {
       key: "companyName",
       title: "Company Name",
-      dataIndex: "companyName",
-      width: 220,
-      render: (val: string) => val || "—",
+      width: 225,
+      render: (row) => <span className="font-semibold">{row.companyName}</span>,
     },
-    {
-      key: "bor",
-      title: "BOR",
-      dataIndex: "bor",
-      width: 100,
-      render: (val: string) => val || "NA",
-    },
+    { key: "bor", title: "BOR", width: 100 },
     {
       key: "gstNumber",
       title: "GST Number",
-      dataIndex: "gstNumber",
-      width: 160,
-      render: (val: string) => val || "NA",
+      width: 165,
+      render: (row) => <span className="font-mono text-xs">{row.gstNumber || "NA"}</span>,
     },
-    {
-      key: "address",
-      title: "Address",
-      dataIndex: "address",
-      width: 250,
-      render: (val: string) => val || "NA",
-    },
-    {
-      key: "city",
-      title: "City",
-      dataIndex: "city",
-      width: 150,
-      render: (val: string) => val || "NA",
-    },
-    {
-      key: "state",
-      title: "State",
-      dataIndex: "state",
-      width: 150,
-      render: (val: string) => val || "NA",
-    },
-    {
-      key: "country",
-      title: "Country",
-      dataIndex: "country",
-      width: 120,
-      render: (val: string) => val || "INDIA",
-    },
+    { key: "address", title: "Address", width: 250 },
+    { key: "city", title: "City", width: 145 },
+    { key: "state", title: "State", width: 150 },
+    { key: "country", title: "Country", width: 115 },
     {
       key: "source",
       title: "Source",
-      dataIndex: "source",
-      width: 170,
-      render: (val: string) => <Tag color="geekblue">{val || "Direct"}</Tag>,
+      width: 175,
+      render: (row) => (
+        <span className="rounded-full bg-[var(--bg-subtle)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] font-semibold leading-none whitespace-nowrap">
+          {row.source}
+        </span>
+      ),
     },
     {
       key: "leadType",
       title: "Lead Type",
-      dataIndex: "leadType",
       width: 120,
-      render: (val: string) => <CommonStatusTag status={val || "LEAD"} />,
+      render: (row) => <StatusPill status={row.leadType} />,
     },
+    { key: "wsCode", title: "WS Code", width: 115 },
+    { key: "payThr", title: "Pay Thr.", width: 115 },
     {
-      key: "wsCode",
-      title: "WS Code",
-      dataIndex: "wsCode",
-      width: 120,
-      render: (val: string) => val || "NA",
-    },
-    {
-      key: "payThr",
-      title: "Pay Thr.",
-      dataIndex: "payThr",
-      width: 120,
-      render: (val: string) => val || "NA",
+      key: "actions",
+      title: "Inspect",
+      width: 85,
+      align: "center",
+      locked: true,
+      render: (row) => (
+        <button
+          type="button"
+          onClick={() => setSelectedLead(row)}
+          title="Quick View Account"
+          className="p-1.5 rounded-xl hover:bg-emerald-500/15 text-[var(--text-secondary)] hover:text-[#10B981] cursor-pointer transition-colors"
+        >
+          <Eye size={16} />
+        </button>
+      ),
     },
   ];
 
   return (
     <div>
       <PageHeader
-        title="Lead List"
-        description="Drag any column header to reorder or click Columns to show/hide fields"
+        eyebrow="Account Directory"
+        title="CRM Lead List"
+        description="Drag column headers to reorder, pin columns left, multi-select rows, or click any owner to inspect"
         actions={
-          <Space>
-            <Button
-              icon={<ImportOutlined />}
-              onClick={() => setImportModalOpen(true)}
+          <>
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className={COMMON_UI.pillBtnGhost}
             >
-              CRM Lead Import
-            </Button>
-            <Button
-              type="primary"
-              icon={<FileAddOutlined />}
+              <Upload size={14} />
+              <span>Import CSV/XLSX</span>
+            </button>
+            <button
+              type="button"
               onClick={() => navigate("/leads/direct-entry")}
-              style={{
-                background: tokens.colors[600],
-                borderColor: tokens.colors[600],
-                borderRadius: 8,
-                fontWeight: 600,
-              }}
+              className={COMMON_UI.pillBtnPrimary}
             >
-              Direct Entry Form
-            </Button>
-          </Space>
+              <FilePlus2 size={14} />
+              <span>Direct Entry Form</span>
+            </button>
+          </>
         }
       />
 
-      <Card
-        style={{
-          borderRadius: 14,
-          border: `1px solid ${tokens.colors.surface.border}`,
-          background: tokens.colors.surface.card,
-        }}
-        styles={{ body: { padding: 20 } }}
-      >
-        <CommonDataTable
-          tableId="jsa_lead_list"
+      <div className={`${COMMON_UI.bentoCard} p-5`}>
+        <SyneticaDataGrid
+          gridId="synetica_v3_lead_list"
           columns={columns}
-          dataSource={leads}
+          data={leads}
           loading={loading}
           searchValue={search}
           onSearchChange={setSearch}
           searchPlaceholder="Search owner, email, WhatsApp, company..."
           onRefresh={() => fetchLeads()}
-          scrollX={2450}
+          enableSelection
+          onBulkDelete={handleBulkDelete}
         />
-      </Card>
+      </div>
 
-      <CommonImportModal
-        open={importModalOpen}
-        onClose={() => setImportModalOpen(false)}
-        onSuccessRefresh={() => fetchLeads()}
+      <LeadDetailDrawer
+        lead={selectedLead}
+        open={Boolean(selectedLead)}
+        onClose={() => setSelectedLead(null)}
+      />
+
+      <ImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onSuccess={() => fetchLeads()}
       />
     </div>
   );

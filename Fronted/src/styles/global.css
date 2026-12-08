@@ -4,39 +4,27 @@
 
 :root,
 [data-theme="light"] {
-  --brand-50: #eef2ff;
-  --brand-100: #e0e7ff;
-  --brand-500: #6366f1;
-  --brand-600: #4f46e5;
-  --brand-700: #4338ca;
-
-  --bg-canvas: #f8fafc;
+  --bg-canvas: #f6f8f7;
   --bg-card: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --border-color: #e2e8f0;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #94a3b8;
-  --table-header-bg: #f8fafc;
-  --table-hover-bg: #f1f5f9;
+  --bg-subtle: #f1f5f3;
+  --border-color: #e2e8e5;
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #8b959e;
+  --grid-header: #eef4f1;
+  --grid-hover: #f0fdf7;
 }
 
 [data-theme="dark"] {
-  --brand-50: rgba(99, 102, 241, 0.14);
-  --brand-100: rgba(99, 102, 241, 0.24);
-  --brand-500: #818cf8;
-  --brand-600: #6366f1;
-  --brand-700: #4f46e5;
-
-  --bg-canvas: #0b1120;
-  --bg-card: #111827;
-  --bg-subtle: #1e293b;
-  --border-color: #1f2937;
-  --text-primary: #f8fafc;
-  --text-secondary: #cbd5e1;
-  --text-muted: #64748b;
-  --table-header-bg: #162033;
-  --table-hover-bg: #1e293b;
+  --bg-canvas: #101413;
+  --bg-card: #171c1b;
+  --bg-subtle: #1f2624;
+  --border-color: #28302e;
+  --text-primary: #f3f6f5;
+  --text-secondary: #a3b0ac;
+  --text-muted: #6e7b77;
+  --grid-header: #1c2422;
+  --grid-hover: rgba(16, 185, 129, 0.08);
 }
 
 * {
@@ -51,7 +39,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Custom Sleek Scrollbar */
+h1, h2, h3, h4, .font-heading {
+  font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', monospace;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -60,23 +55,17 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(139, 149, 158, 0.32);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.6);
+  background: #10b981;
 }
 
-/* Draggable Table Header Cue */
-.crm-draggable-th {
-  cursor: grab;
-  user-select: none;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+.synetica-th-dragging {
+  opacity: 0.45;
 }
-.crm-draggable-th:active {
-  cursor: grabbing;
-}
-.crm-draggable-th.drag-over {
-  background-color: var(--brand-50) !important;
-  box-shadow: inset 2px 0 0 var(--brand-600);
+.synetica-th-over {
+  box-shadow: inset 3px 0 0 #10b981;
+  background-color: rgba(16, 185, 129, 0.14) !important;
 }

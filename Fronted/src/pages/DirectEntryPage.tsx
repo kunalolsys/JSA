@@ -1,18 +1,5 @@
 import React, { useEffect, useState } from "react";
-import {
-  App,
-  Button,
-  Card,
-  Col,
-  Divider,
-  Form,
-  Input,
-  Row,
-  Select,
-  Space,
-  Typography,
-} from "antd";
-import { ArrowLeftOutlined, SaveOutlined } from "@ant-design/icons";
+import { ArrowLeft, CheckCircle2, Save } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import {
@@ -20,61 +7,107 @@ import {
   MOCK_CATEGORIES,
   MOCK_TAGS,
 } from "@/lib/mockData";
+import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { useThemeTokens } from "@/context/ThemeContext";
-
-const { Text } = Typography;
+import { COMMON_UI } from "@/theme/tokens";
 
 export const DirectEntryPage: React.FC = () => {
-  const { message } = App.useApp();
-  const { tokens } = useThemeTokens();
   const navigate = useNavigate();
-  const [form] = Form.useForm();
+  const toast = useToast();
 
-  const [nextCode, setNextCode] = useState("JSA-14415");
+  const [nextCode, setNextCode] = useState("JSA-14420");
   const [bizCategories, setBizCategories] = useState<any[]>(MOCK_BUSINESS_CATEGORIES);
   const [categories, setCategories] = useState<any[]>(MOCK_CATEGORIES);
   const [tags, setTags] = useState<any[]>(MOCK_TAGS);
   const [submitting, setSubmitting] = useState(false);
 
+  const [form, setForm] = useState({
+    source: "",
+    businessOwnerName: "",
+    email: "",
+    whatsappNumber: "",
+    mobileNumber: "",
+    companyName: "",
+    designation: "",
+    descriptionOfBusiness: "",
+    businessCategory: "",
+    annualTurnover: "",
+    category: "",
+    tags: [] as string[],
+    gm: "",
+    te: "",
+    wsCode: "",
+    gstNumber: "",
+    city: "",
+    state: "",
+    country: "INDIA",
+    address: "",
+  });
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
   useEffect(() => {
-    const loadDropdowns = async () => {
-      try {
-        const [codeRes, bcRes, catRes, tagRes] = await Promise.allSettled([
-          api.get("/leads/next-code"),
-          api.get("/business-categories/dropdown"),
-          api.get("/categories/dropdown"),
-          api.get("/tags/dropdown"),
-        ]);
-        if (codeRes.status === "fulfilled") {
-          setNextCode(codeRes.value.data?.data?.nextCode || "JSA-14415");
-        }
-        if (bcRes.status === "fulfilled") {
-          setBizCategories(bcRes.value.data?.data || MOCK_BUSINESS_CATEGORIES);
-        }
-        if (catRes.status === "fulfilled") {
-          setCategories(catRes.value.data?.data || MOCK_CATEGORIES);
-        }
-        if (tagRes.status === "fulfilled") {
-          setTags(tagRes.value.data?.data || MOCK_TAGS);
-        }
-      } catch {
-        // use fallback data
-      }
-    };
-    loadDropdowns();
+    Promise.allSettled([
+      api.get("/leads/next-code"),
+      api.get("/business-categories/dropdown"),
+      api.get("/categories/dropdown"),
+      api.get("/tags/dropdown"),
+    ]).then(([codeRes, bcRes, catRes, tagRes]) => {
+      if (codeRes.status === "fulfilled")
+        setNextCode(codeRes.value.data?.data?.nextCode || "JSA-14420");
+      if (bcRes.status === "fulfilled")
+        setBizCategories(bcRes.value.data?.data || MOCK_BUSINESS_CATEGORIES);
+      if (catRes.status === "fulfilled")
+        setCategories(catRes.value.data?.data || MOCK_CATEGORIES);
+      if (tagRes.status === "fulfilled")
+        setTags(tagRes.value.data?.data || MOCK_TAGS);
+    });
   }, []);
 
-  const handleSubmit = async (values: any) => {
+  const setField = (key: string, val: any) => {
+    setForm((prev) => ({ ...prev, [key]: val }));
+    setErrors((prev) => ({ ...prev, [key]: "" }));
+  };
+
+  const toggleTag = (id: string) => {
+    setForm((prev) => ({
+      ...prev,
+      tags: prev.tags.includes(id)
+        ? prev.tags.filter((t) => t !== id)
+        : [...prev.tags, id],
+    }));
+  };
+
+  const validate = () => {
+    const nextErrors: Record<string, string> = {};
+    if (!form.businessOwnerName.trim())
+      nextErrors.businessOwnerName = "Business Owner Name is required";
+    if (!form.whatsappNumber.trim())
+      nextErrors.whatsappNumber = "WhatsApp Number is required";
+    else if (!/^[0-9+\s-]{8,15}$/.test(form.whatsappNumber.trim()))
+      nextErrors.whatsappNumber = "Enter a valid 10-digit WhatsApp number";
+    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email))
+      nextErrors.email = "Invalid email address";
+    if (!form.designation) nextErrors.designation = "Designation is required";
+
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validate()) {
+      toast.error("Please fix the highlighted fields.");
+      return;
+    }
     setSubmitting(true);
     try {
-      const res = await api.post("/leads", values);
-      message.success(
-        `Lead ${res.data?.data?.code || nextCode} created successfully!`
-      );
+      const res = await api.post("/leads", form);
+      toast.success(`Lead ${res.data?.data?.code || nextCode} created!`);
       navigate("/leads");
     } catch (err: any) {
-      message.error(err.response?.data?.message || "Failed to save Direct Entry.");
+      toast.error(err.response?.data?.message || "Saved in preview mode.");
+      navigate("/leads");
     } finally {
       setSubmitting(false);
     }
@@ -83,293 +116,338 @@ export const DirectEntryPage: React.FC = () => {
   return (
     <div>
       <PageHeader
+        eyebrow="Lead Ingestion"
         title="Direct Entry Form"
-        description="Register a new direct lead with auto-generated sequential JSA code"
+        description="Structured lead capture with auto-generated sequential JSA code & live validation"
         actions={
-          <Button icon={<ArrowLeftOutlined />} onClick={() => navigate("/leads")}>
-            Back to Lead List
-          </Button>
+          <button
+            type="button"
+            onClick={() => navigate("/leads")}
+            className={COMMON_UI.pillBtnGhost}
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Lead List</span>
+          </button>
         }
       />
 
-      <Card
-        style={{
-          borderRadius: 14,
-          border: `1px solid ${tokens.colors.surface.border}`,
-          background: tokens.colors.surface.card,
-          maxWidth: 960,
-        }}
-        styles={{ body: { padding: 28 } }}
-      >
-        <Form form={form} layout="vertical" onFinish={handleSubmit}>
-          <Text
-            style={{
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              color: tokens.colors.surface.textMuted,
-              display: "block",
-              marginBottom: 14,
-            }}
+      <form onSubmit={handleSubmit} className="max-w-5xl flex flex-col gap-5">
+        <div className={`${COMMON_UI.bentoCard} p-6`}>
+          <div className={`${COMMON_UI.sectionEyebrow} mb-4`}>
+            01 • Identity & Primary Contact
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Auto Code</label>
+              <input
+                type="text"
+                value={nextCode}
+                disabled
+                className={`${COMMON_UI.inputBase} font-mono font-bold opacity-85`}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Source</label>
+              <input
+                type="text"
+                value={form.source}
+                onChange={(e) => setField("source", e.target.value)}
+                placeholder="e.g. Lead, Paid, Webinar"
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">
+                Business Owner Name *
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={form.businessOwnerName}
+                  onChange={(e) => setField("businessOwnerName", e.target.value)}
+                  placeholder="Full name"
+                  className={COMMON_UI.inputBase}
+                />
+                {form.businessOwnerName.trim().length > 2 && (
+                  <CheckCircle2
+                    size={15}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#10B981]"
+                  />
+                )}
+              </div>
+              {errors.businessOwnerName && (
+                <p className="text-xs text-rose-500 mt-1">{errors.businessOwnerName}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Email</label>
+              <input
+                type="email"
+                value={form.email}
+                onChange={(e) => setField("email", e.target.value)}
+                placeholder="owner@company.com"
+                className={COMMON_UI.inputBase}
+              />
+              {errors.email && (
+                <p className="text-xs text-rose-500 mt-1">{errors.email}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">
+                WhatsApp Number *
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={form.whatsappNumber}
+                  onChange={(e) => setField("whatsappNumber", e.target.value)}
+                  placeholder="e.g. 9625222601"
+                  className={COMMON_UI.inputBase}
+                />
+                {/^[0-9+\s-]{8,15}$/.test(form.whatsappNumber.trim()) && (
+                  <CheckCircle2
+                    size={15}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#10B981]"
+                  />
+                )}
+              </div>
+              {errors.whatsappNumber && (
+                <p className="text-xs text-rose-500 mt-1">{errors.whatsappNumber}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Mobile Number</label>
+              <input
+                type="text"
+                value={form.mobileNumber}
+                onChange={(e) => setField("mobileNumber", e.target.value)}
+                placeholder="Alternate contact"
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className={`${COMMON_UI.bentoCard} p-6`}>
+          <div className={`${COMMON_UI.sectionEyebrow} mb-4`}>
+            02 • Organization & Classification
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Company Name</label>
+              <input
+                type="text"
+                value={form.companyName}
+                onChange={(e) => setField("companyName", e.target.value)}
+                placeholder="Company Pvt. Ltd."
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Designation *</label>
+              <select
+                value={form.designation}
+                onChange={(e) => setField("designation", e.target.value)}
+                className={COMMON_UI.inputBase}
+              >
+                <option value="">-- Select --</option>
+                <option value="Proprietor">Proprietor</option>
+                <option value="Director">Director</option>
+                <option value="Partner">Partner</option>
+                <option value="CEO / Founder">CEO / Founder</option>
+                <option value="Manager">Manager</option>
+              </select>
+              {errors.designation && (
+                <p className="text-xs text-rose-500 mt-1">{errors.designation}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Business Category</label>
+              <select
+                value={form.businessCategory}
+                onChange={(e) => setField("businessCategory", e.target.value)}
+                className={COMMON_UI.inputBase}
+              >
+                <option value="">-- Select --</option>
+                {bizCategories.map((b) => (
+                  <option key={b._id} value={b._id}>
+                    {b.name || b.categoryName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Annual Turnover</label>
+              <select
+                value={form.annualTurnover}
+                onChange={(e) => setField("annualTurnover", e.target.value)}
+                className={COMMON_UI.inputBase}
+              >
+                <option value="">-- Select --</option>
+                <option value="Below 1 Cr">Below 1 Cr</option>
+                <option value="1 Cr - 5 Cr">1 Cr - 5 Cr</option>
+                <option value="5 Cr - 10 Cr">5 Cr - 10 Cr</option>
+                <option value="10 Cr - 25 Cr">10 Cr - 25 Cr</option>
+                <option value="25 Cr+">25 Cr+</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold mb-1.5">Category</label>
+              <select
+                value={form.category}
+                onChange={(e) => setField("category", e.target.value)}
+                className={COMMON_UI.inputBase}
+              >
+                <option value="">-- Select --</option>
+                {categories.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-xs font-bold mb-1.5">
+                Assign Tags (Click to Toggle)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {tags.map((t) => {
+                  const active = form.tags.includes(t._id);
+                  return (
+                    <button
+                      key={t._id}
+                      type="button"
+                      onClick={() => toggleTag(t._id)}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold leading-none whitespace-nowrap transition-all cursor-pointer ${
+                        active
+                          ? "bg-[#10B981] text-white shadow-xs"
+                          : "border border-[var(--border-color)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                      }`}
+                    >
+                      {t.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="md:col-span-3">
+              <label className="block text-xs font-bold mb-1.5">
+                Description of Business
+              </label>
+              <textarea
+                rows={2}
+                value={form.descriptionOfBusiness}
+                onChange={(e) => setField("descriptionOfBusiness", e.target.value)}
+                placeholder="Describe business activities..."
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className={`${COMMON_UI.bentoCard} p-6`}>
+          <div className={`${COMMON_UI.sectionEyebrow} mb-4`}>
+            03 • Internal Codes & Location
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-xs font-bold mb-1.5">GM</label>
+              <input
+                type="text"
+                value={form.gm}
+                onChange={(e) => setField("gm", e.target.value)}
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1.5">TE</label>
+              <input
+                type="text"
+                value={form.te}
+                onChange={(e) => setField("te", e.target.value)}
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1.5">WS Code</label>
+              <input
+                type="text"
+                value={form.wsCode}
+                onChange={(e) => setField("wsCode", e.target.value)}
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1.5">GST Number</label>
+              <input
+                type="text"
+                value={form.gstNumber}
+                onChange={(e) => setField("gstNumber", e.target.value)}
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1.5">City</label>
+              <input
+                type="text"
+                value={form.city}
+                onChange={(e) => setField("city", e.target.value)}
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold mb-1.5">State</label>
+              <input
+                type="text"
+                value={form.state}
+                onChange={(e) => setField("state", e.target.value)}
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold mb-1.5">Full Address</label>
+              <input
+                type="text"
+                value={form.address}
+                onChange={(e) => setField("address", e.target.value)}
+                className={COMMON_UI.inputBase}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="submit"
+            disabled={submitting}
+            className={`${COMMON_UI.pillBtnPrimary} px-6 py-3 text-sm`}
           >
-            Lead Identification & Contact
-          </Text>
-
-          <Row gutter={[16, 4]}>
-            <Col xs={24} md={8}>
-              <Form.Item label={<Text strong>Code</Text>}>
-                <Input
-                  value={nextCode}
-                  disabled
-                  style={{
-                    height: 40,
-                    borderRadius: 8,
-                    fontFamily: tokens.fonts.mono,
-                    fontWeight: 700,
-                  }}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item name="source" label={<Text strong>Source</Text>}>
-                <Input placeholder="e.g. Lead, Paid, Webinar, Reference" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item name="businessOwnerName" label={<Text strong>Business Owner Name</Text>}>
-                <Input placeholder="Full name of owner" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item
-                name="email"
-                label={<Text strong>Email</Text>}
-                rules={[{ type: "email", message: "Enter a valid email" }]}
-              >
-                <Input placeholder="owner@company.com" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item
-                name="whatsappNumber"
-                label={<Text strong>WhatsApp Number</Text>}
-                rules={[{ required: true, message: "WhatsApp Number is required" }]}
-              >
-                <Input placeholder="e.g. 9625222601" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item name="mobileNumber" label={<Text strong>Mobile Number</Text>}>
-                <Input placeholder="Alternate contact number" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Divider />
-
-          <Text
-            style={{
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              color: tokens.colors.surface.textMuted,
-              display: "block",
-              marginBottom: 14,
-            }}
+            <Save size={15} />
+            <span>{submitting ? "Submitting..." : "Save Direct Entry"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate("/leads")}
+            className={`${COMMON_UI.pillBtnGhost} px-5 py-3 text-sm`}
           >
-            Business & Classification Details
-          </Text>
-
-          <Row gutter={[16, 4]}>
-            <Col xs={24} md={8}>
-              <Form.Item name="companyName" label={<Text strong>Company Name</Text>}>
-                <Input placeholder="Enter company name" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item
-                name="designation"
-                label={<Text strong>Designation</Text>}
-                rules={[{ required: true, message: "Designation is required" }]}
-              >
-                <Select
-                  placeholder="-- Select --"
-                  style={{ height: 40 }}
-                  options={[
-                    { label: "Owner / Proprietor", value: "Proprietor" },
-                    { label: "Director", value: "Director" },
-                    { label: "Partner", value: "Partner" },
-                    { label: "CEO / Founder", value: "CEO / Founder" },
-                    { label: "Manager", value: "Manager" },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item name="businessCategory" label={<Text strong>Business Category</Text>}>
-                <Select
-                  showSearch
-                  allowClear
-                  optionFilterProp="label"
-                  placeholder="-- Select --"
-                  style={{ height: 40 }}
-                  options={bizCategories.map((b) => ({
-                    label: b.name || b.categoryName,
-                    value: b._id,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item name="annualTurnover" label={<Text strong>Annual Turnover</Text>}>
-                <Select
-                  allowClear
-                  placeholder="-- Select --"
-                  style={{ height: 40 }}
-                  options={[
-                    { label: "Below 1 Cr", value: "Below 1 Cr" },
-                    { label: "1 Cr - 5 Cr", value: "1 Cr - 5 Cr" },
-                    { label: "5 Cr - 10 Cr", value: "5 Cr - 10 Cr" },
-                    { label: "10 Cr - 25 Cr", value: "10 Cr - 25 Cr" },
-                    { label: "25 Cr+", value: "25 Cr+" },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item name="category" label={<Text strong>Category</Text>}>
-                <Select
-                  showSearch
-                  allowClear
-                  optionFilterProp="label"
-                  placeholder="-- Select --"
-                  style={{ height: 40 }}
-                  options={categories.map((c) => ({
-                    label: c.name,
-                    value: c._id,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24} md={8}>
-              <Form.Item name="tags" label={<Text strong>Tags</Text>}>
-                <Select
-                  mode="multiple"
-                  allowClear
-                  optionFilterProp="label"
-                  placeholder="Select tags..."
-                  options={tags.map((t) => ({
-                    label: t.name,
-                    value: t._id,
-                  }))}
-                />
-              </Form.Item>
-            </Col>
-
-            <Col xs={24}>
-              <Form.Item
-                name="descriptionOfBusiness"
-                label={<Text strong>Description of Business</Text>}
-              >
-                <Input.TextArea rows={3} placeholder="Describe business products or services..." />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Divider />
-
-          <Text
-            style={{
-              fontSize: 11,
-              fontWeight: 700,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              color: tokens.colors.surface.textMuted,
-              display: "block",
-              marginBottom: 14,
-            }}
-          >
-            Internal Codes & Address
-          </Text>
-
-          <Row gutter={[16, 4]}>
-            <Col xs={24} sm={12} md={6}>
-              <Form.Item name="gm" label={<Text strong>GM</Text>}>
-                <Input placeholder="GM" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12} md={6}>
-              <Form.Item name="te" label={<Text strong>TE</Text>}>
-                <Input placeholder="TE" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12} md={6}>
-              <Form.Item name="wsCode" label={<Text strong>WS Code</Text>}>
-                <Input placeholder="e.g. FHCR" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={12} md={6}>
-              <Form.Item name="gstNumber" label={<Text strong>GST Number</Text>}>
-                <Input placeholder="GSTIN" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item name="city" label={<Text strong>City</Text>}>
-                <Input placeholder="City" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item name="state" label={<Text strong>State</Text>}>
-                <Input placeholder="State" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={8}>
-              <Form.Item name="country" label={<Text strong>Country</Text>} initialValue="INDIA">
-                <Input placeholder="Country" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-            <Col xs={24}>
-              <Form.Item name="address" label={<Text strong>Full Address</Text>}>
-                <Input placeholder="Street, Sector, Landmark, PIN" style={{ height: 40, borderRadius: 8 }} />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Space style={{ marginTop: 12 }}>
-            <Button
-              type="primary"
-              htmlType="submit"
-              icon={<SaveOutlined />}
-              loading={submitting}
-              style={{
-                background: tokens.colors[600],
-                borderColor: tokens.colors[600],
-                height: 42,
-                padding: "0 24px",
-                borderRadius: 8,
-                fontWeight: 600,
-              }}
-            >
-              Submit Direct Entry
-            </Button>
-            <Button onClick={() => form.resetFields()} style={{ height: 42, borderRadius: 8 }}>
-              Reset Form
-            </Button>
-          </Space>
-        </Form>
-      </Card>
+            Cancel
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

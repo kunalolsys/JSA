@@ -1,10 +1,10 @@
 import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { App as AntdApp } from "antd";
-import { AppstoreOutlined, FolderOutlined, KeyOutlined, TagsOutlined } from "@ant-design/icons";
+import { FolderKanban, KeyRound, Tags } from "lucide-react";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { ToastProvider } from "@/context/ToastContext";
 import { AuthProvider } from "@/context/AuthContext";
-import { MainLayout } from "@/layouts/MainLayout";
+import { SyneticaShell } from "@/layouts/SyneticaShell";
 import { LoginPage } from "@/pages/LoginPage";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { LeadListPage } from "@/pages/LeadListPage";
@@ -25,12 +25,12 @@ import {
 export function App() {
   return (
     <ThemeProvider>
-      <AntdApp>
+      <ToastProvider>
         <AuthProvider>
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
-              <Route element={<MainLayout />}>
+              <Route element={<SyneticaShell />}>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/leads" element={<LeadListPage />} />
                 <Route path="/leads/direct-entry" element={<DirectEntryPage />} />
@@ -43,14 +43,15 @@ export function App() {
                   path="/settings/permissions"
                   element={
                     <GenericMasterPage
-                      tableId="jsa_permissions_master"
+                      gridId="synetica_v3_permissions"
+                      eyebrow="RBAC Master"
                       title="Permission Management"
-                      description="Define granular RBAC permission keys across JSA CRM modules"
+                      description="Define granular access permission keys"
                       endpoint="/permissions"
                       fieldKey="name"
                       fieldLabel="Permission Name"
-                      placeholder="e.g. campaign-list, lead-detail"
-                      icon={<KeyOutlined />}
+                      placeholder="e.g. campaign-list"
+                      icon={<KeyRound size={18} />}
                       fallbackData={MOCK_PERMISSIONS}
                     />
                   }
@@ -59,14 +60,15 @@ export function App() {
                   path="/settings/tags"
                   element={
                     <GenericMasterPage
-                      tableId="jsa_tags_master"
+                      gridId="synetica_v3_tags"
+                      eyebrow="Classification Master"
                       title="Tag Management"
-                      description="Manage lead classification tags used in Direct Entry and Report Filters"
+                      description="Manage lead segmentation tags"
                       endpoint="/tags"
                       fieldKey="name"
                       fieldLabel="Tag"
                       placeholder="e.g. 5AM List, CFH - Active"
-                      icon={<TagsOutlined />}
+                      icon={<Tags size={18} />}
                       fallbackData={MOCK_TAGS}
                     />
                   }
@@ -75,14 +77,15 @@ export function App() {
                   path="/settings/categories"
                   element={
                     <GenericMasterPage
-                      tableId="jsa_categories_master"
+                      gridId="synetica_v3_categories"
+                      eyebrow="Program Master"
                       title="Category Management"
-                      description="Manage workshop and program categories"
+                      description="Manage workshop & cohort categories"
                       endpoint="/categories"
                       fieldKey="name"
                       fieldLabel="Category Name"
-                      placeholder="e.g. CFH - Active, FC21 Completed"
-                      icon={<FolderOutlined />}
+                      placeholder="e.g. CFH - Active"
+                      icon={<FolderKanban size={18} />}
                       fallbackData={MOCK_CATEGORIES}
                     />
                   }
@@ -91,14 +94,15 @@ export function App() {
                   path="/settings/business-categories"
                   element={
                     <GenericMasterPage
-                      tableId="jsa_business_categories_master"
+                      gridId="synetica_v3_biz_categories"
+                      eyebrow="Industry Master"
                       title="Business Category Management"
-                      description="Configure industry verticals for CRM leads"
+                      description="Configure industry verticals for leads"
                       endpoint="/business-categories"
                       fieldKey="categoryName"
                       fieldLabel="Category Name"
-                      placeholder="e.g. B2B (Business-To-Business), Architect"
-                      icon={<AppstoreOutlined />}
+                      placeholder="e.g. B2B (Business-To-Business)"
+                      icon={<FolderKanban size={18} />}
                       fallbackData={MOCK_BUSINESS_CATEGORIES}
                     />
                   }
@@ -108,7 +112,7 @@ export function App() {
             </Routes>
           </BrowserRouter>
         </AuthProvider>
-      </AntdApp>
+      </ToastProvider>
     </ThemeProvider>
   );
 }

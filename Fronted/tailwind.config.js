@@ -11,22 +11,17 @@ export default {
       },
       colors: {
         brand: {
-          50: "var(--brand-50)",
-          100: "var(--brand-100)",
-          500: "var(--brand-500)",
-          600: "var(--brand-600)",
-          700: "var(--brand-700)",
-        },
-        surface: {
-          base: "var(--bg-canvas)",
-          card: "var(--bg-card)",
-          subtle: "var(--bg-subtle)",
+          emerald: "#10B981",
+          emeraldHover: "#059669",
+          mint: "#34D399",
+          softTint: "#ECFDF5",
+          borderMint: "#A7F3D0",
+          forest: "#065F46",
+          ink: "#111827",
+          charcoal: "#181C1B",
         },
       },
     },
-  },
-  corePlugins: {
-    preflight: false,
   },
   plugins: [],
 };

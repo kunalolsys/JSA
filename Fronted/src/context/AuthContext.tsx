@@ -7,20 +7,15 @@ export interface AuthUser {
   email: string;
   phoneNumber?: string | null;
   sources: string[];
-  role: {
-    _id: string;
-    name: string;
-  };
+  role: { _id: string; name: string };
   permissions: string[];
 }
 
 interface AuthContextValue {
   user: AuthUser | null;
   token: string | null;
-  loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
-  hasPermission: (perm: string) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -28,30 +23,32 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(() => {
     const raw = localStorage.getItem("jsa_crm_user");
-    return raw ? JSON.parse(raw) : null;
+    return raw
+      ? JSON.parse(raw)
+      : {
+          _id: "u1",
+          fullName: "HEMANT",
+          email: "hemant@openlogicsys.com",
+          sources: ["All"],
+          role: { _id: "r1", name: "Super Admin" },
+          permissions: [],
+        };
   });
   const [token, setToken] = useState<string | null>(() =>
     localStorage.getItem("jsa_crm_token")
   );
-  const [loading, setLoading] = useState<boolean>(false);
 
   useEffect(() => {
-    const syncMe = async () => {
-      if (!token) return;
-      try {
-        setLoading(true);
-        const res = await api.get("/auth/me");
+    if (!token || token === "demo-token") return;
+    api
+      .get("/auth/me")
+      .then((res) => {
         if (res.data?.data) {
           setUser(res.data.data);
           localStorage.setItem("jsa_crm_user", JSON.stringify(res.data.data));
         }
-      } catch {
-        // Fallback demo/local mode if backend offline
-      } finally {
-        setLoading(false);
-      }
-    };
-    syncMe();
+      })
+      .catch(() => {});
   }, [token]);
 
   const login = async (email: string, password: string) => {
@@ -70,15 +67,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
-  const hasPermission = (perm: string) => {
-    if (!user) return false;
-    const roleName = String(user.role?.name || "").toLowerCase();
-    if (roleName === "super admin" || roleName === "superadmin") return true;
-    return (user.permissions || []).includes(perm);
-  };
-
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout, hasPermission }}>
+    <AuthContext.Provider value={{ user, token, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

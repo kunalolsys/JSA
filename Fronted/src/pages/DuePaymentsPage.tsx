@@ -1,131 +1,79 @@
-import React, { useEffect, useState } from "react";
-import { Card, Typography } from "antd";
-import api from "@/lib/api";
+import React, { useState } from "react";
 import { MOCK_LEADS } from "@/lib/mockData";
 import { PageHeader } from "@/components/PageHeader";
-import { CommonDataTable, CustomizableColumn } from "@/components/CommonDataTable";
-import { CommonCodeBadge } from "@/components/CommonCodeBadge";
-import { CommonStatusTag } from "@/components/CommonStatusTag";
-import { useThemeTokens } from "@/context/ThemeContext";
-
-const { Text } = Typography;
+import { GridColumn, SyneticaDataGrid } from "@/components/SyneticaDataGrid";
+import { CodePill } from "@/components/CodePill";
+import { StatusPill } from "@/components/StatusPill";
+import { COMMON_UI } from "@/theme/tokens";
 
 export const DuePaymentsPage: React.FC = () => {
-  const { tokens } = useThemeTokens();
-  const [items, setItems] = useState<any[]>(
-    MOCK_LEADS.filter((l) => l.paymentStatus === "Due" || l.dueAmount > 0)
-  );
-  const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const dueRows = MOCK_LEADS.filter(
+    (l) =>
+      (l.paymentStatus === "Due" || l.dueAmount > 0) &&
+      `${l.code} ${l.businessOwnerName} ${l.companyName}`
+        .toLowerCase()
+        .includes(search.toLowerCase())
+  );
 
-  const fetchDuePayments = async (q = search) => {
-    setLoading(true);
-    try {
-      const res = await api.get("/reports/due-payments", {
-        params: { page: 1, limit: 100, search: q || undefined },
-      });
-      setItems(res.data?.data || []);
-    } catch {
-      const due = MOCK_LEADS.filter(
-        (l) => l.paymentStatus === "Due" || l.dueAmount > 0
-      );
-      setItems(
-        q
-          ? due.filter((d) =>
-              d.businessOwnerName.toLowerCase().includes(q.toLowerCase())
-            )
-          : due
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    const t = setTimeout(() => fetchDuePayments(search), 250);
-    return () => clearTimeout(t);
-  }, [search]);
-
-  const columns: CustomizableColumn[] = [
+  const columns: GridColumn[] = [
     {
       key: "code",
       title: "Code",
-      dataIndex: "code",
       width: 130,
+      pinned: true,
       locked: true,
-      render: (c: string) => <CommonCodeBadge code={c} />,
+      render: (r) => <CodePill code={r.code} />,
     },
     {
       key: "businessOwnerName",
-      title: "Business Owner Name",
-      dataIndex: "businessOwnerName",
+      title: "Business Owner",
       width: 200,
-      render: (v: string) => <Text strong>{v}</Text>,
+      render: (r) => <span className="font-bold">{r.businessOwnerName}</span>,
     },
-    {
-      key: "companyName",
-      title: "Company Name",
-      dataIndex: "companyName",
-      width: 220,
-    },
-    {
-      key: "whatsappNumber",
-      title: "WhatsApp No",
-      dataIndex: "whatsappNumber",
-      width: 150,
-    },
+    { key: "companyName", title: "Company Name", width: 220 },
+    { key: "whatsappNumber", title: "WhatsApp No", width: 150 },
     {
       key: "salesPerson",
       title: "Sales Person",
       width: 170,
-      render: (_: any, r: any) => r.assignedSalesPerson?.fullName || "—",
+      render: (r) => r.assignedSalesPerson?.fullName || "—",
     },
     {
       key: "dueAmount",
       title: "Due Amount (₹)",
-      dataIndex: "dueAmount",
       width: 150,
-      render: (amt: number) => (
-        <Text strong style={{ color: tokens.colors.semantic.danger }}>
-          ₹{(amt || 0).toLocaleString("en-IN")}
-        </Text>
+      render: (r) => (
+        <span className="font-mono font-bold text-rose-500">
+          ₹{(r.dueAmount || 0).toLocaleString("en-IN")}
+        </span>
       ),
     },
     {
       key: "paymentStatus",
-      title: "Payment Status",
-      dataIndex: "paymentStatus",
-      width: 140,
-      render: (st: string) => <CommonStatusTag status={st} />,
+      title: "Status",
+      width: 130,
+      render: (r) => <StatusPill status={r.paymentStatus} />,
     },
   ];
 
   return (
     <div>
       <PageHeader
+        eyebrow="Receivables & Reconciliation"
         title="Due Payment List"
-        description="Track pending receivables and follow up with assigned sales agents"
+        description="Accounts flagged by Synetica AI for pending balance recovery"
       />
-      <Card
-        style={{
-          borderRadius: 14,
-          border: `1px solid ${tokens.colors.surface.border}`,
-          background: tokens.colors.surface.card,
-        }}
-        styles={{ body: { padding: 20 } }}
-      >
-        <CommonDataTable
-          tableId="jsa_due_payments_table"
+      <div className={`${COMMON_UI.bentoCard} p-5`}>
+        <SyneticaDataGrid
+          gridId="synetica_v3_due_payments"
           columns={columns}
-          dataSource={items}
-          loading={loading}
+          data={dueRows}
           searchValue={search}
           onSearchChange={setSearch}
           searchPlaceholder="Search owner, code, company..."
-          onRefresh={() => fetchDuePayments()}
-          scrollX={1150}
         />
-      </Card>
+      </div>
     </div>
   );
 };

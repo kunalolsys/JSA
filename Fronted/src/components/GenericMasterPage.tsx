@@ -1,20 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { App, Button, Card, Form, Input, Popconfirm, Space, Tooltip, Typography } from "antd";
-import {
-  DeleteOutlined,
-  EditOutlined,
-  PlusOutlined,
-} from "@ant-design/icons";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/api";
+import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { CommonDataTable, CustomizableColumn } from "@/components/CommonDataTable";
-import { CommonDrawerForm } from "@/components/CommonDrawerForm";
-import { useThemeTokens } from "@/context/ThemeContext";
-
-const { Text } = Typography;
+import { GridColumn, SyneticaDataGrid } from "@/components/SyneticaDataGrid";
+import { SlideOverDrawer } from "@/components/SlideOverDrawer";
+import { COMMON_UI } from "@/theme/tokens";
 
 interface GenericMasterPageProps {
-  tableId: string;
+  gridId: string;
+  eyebrow: string;
   title: string;
   description: string;
   endpoint: string;
@@ -26,7 +21,8 @@ interface GenericMasterPageProps {
 }
 
 export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
-  tableId,
+  gridId,
+  eyebrow,
   title,
   description,
   endpoint,
@@ -36,145 +32,137 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
   icon,
   fallbackData = [],
 }) => {
-  const { message } = App.useApp();
-  const { tokens } = useThemeTokens();
+  const toast = useToast();
   const [items, setItems] = useState<any[]>(fallbackData);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any | null>(null);
+  const [inputValue, setInputValue] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
   const [saving, setSaving] = useState(false);
-  const [form] = Form.useForm();
 
-  const fetchRecords = async (searchVal = search) => {
+  const fetchRecords = async (q = search) => {
     setLoading(true);
     try {
       const res = await api.get(endpoint, {
-        params: { page: 1, limit: 100, search: searchVal || undefined },
+        params: { page: 1, limit: 100, search: q || undefined },
       });
       setItems(res.data?.data || []);
     } catch {
-      if (fallbackData.length > 0) {
-        const q = searchVal.trim().toLowerCase();
-        setItems(
-          q
-            ? fallbackData.filter((item) =>
-                String(item[fieldKey] || "")
-                  .toLowerCase()
-                  .includes(q)
-              )
-            : fallbackData
-        );
-      }
+      const query = q.trim().toLowerCase();
+      setItems(
+        query
+          ? fallbackData.filter((i) =>
+              String(i[fieldKey] || "").toLowerCase().includes(query)
+            )
+          : fallbackData
+      );
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    const t = setTimeout(() => fetchRecords(search), 250);
+    const t = setTimeout(() => fetchRecords(search), 220);
     return () => clearTimeout(t);
   }, [search, endpoint]);
 
   const openCreate = () => {
     setEditingItem(null);
-    form.resetFields();
+    setInputValue("");
+    setErrorMsg("");
     setDrawerOpen(true);
   };
 
-  const openEdit = (record: any) => {
-    setEditingItem(record);
-    form.setFieldsValue({ [fieldKey]: record[fieldKey] });
+  const openEdit = (row: any) => {
+    setEditingItem(row);
+    setInputValue(row[fieldKey] || "");
+    setErrorMsg("");
     setDrawerOpen(true);
   };
 
-  const handleSave = async () => {
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputValue.trim() || inputValue.trim().length < 2) {
+      setErrorMsg(`${fieldLabel} must be at least 2 characters.`);
+      return;
+    }
+    setSaving(true);
     try {
-      const values = await form.validateFields();
-      setSaving(true);
       if (editingItem) {
-        await api.put(`${endpoint}/${editingItem._id}`, values);
-        message.success(`${fieldLabel} updated successfully!`);
+        await api.put(`${endpoint}/${editingItem._id}`, {
+          [fieldKey]: inputValue.trim(),
+        });
+        toast.success(`${fieldLabel} updated!`);
       } else {
-        await api.post(endpoint, values);
-        message.success(`${fieldLabel} created successfully!`);
+        await api.post(endpoint, { [fieldKey]: inputValue.trim() });
+        toast.success(`${fieldLabel} created!`);
       }
       setDrawerOpen(false);
       fetchRecords();
     } catch (err: any) {
-      if (err?.response) {
-        message.error(err.response?.data?.message || "Failed to save record.");
-      }
+      toast.error(err.response?.data?.message || "Failed to save record.");
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (row: any) => {
+    if (!window.confirm(`Delete "${row[fieldKey]}"?`)) return;
     try {
-      await api.delete(`${endpoint}/${id}`);
-      message.success(`${fieldLabel} deleted successfully!`);
+      await api.delete(`${endpoint}/${row._id}`);
+      toast.success(`${fieldLabel} deleted!`);
       fetchRecords();
     } catch (err: any) {
-      message.error(err.response?.data?.message || "Failed to delete record.");
+      toast.error(err.response?.data?.message || "Failed to delete.");
     }
   };
 
-  const columns: CustomizableColumn[] = [
+  const columns: GridColumn[] = [
     {
       key: "srNo",
       title: "#",
-      width: 75,
-      align: "center",
+      width: 70,
       locked: true,
-      render: (_: any, __: any, idx: number) => (
-        <Text style={{ color: tokens.colors.surface.textSecondary, fontWeight: 600 }}>
-          {idx + 1}
-        </Text>
+      accessor: (_, idx) => (
+        <span className="font-mono text-xs text-[var(--text-muted)]">
+          {String(idx + 1).padStart(2, "0")}
+        </span>
       ),
     },
     {
       key: fieldKey,
       title: fieldLabel,
-      dataIndex: fieldKey,
-      render: (val: string) => (
-        <Text strong style={{ color: tokens.colors.surface.textPrimary }}>
-          {val}
-        </Text>
+      render: (row) => (
+        <span className="font-semibold text-[var(--text-primary)]">
+          {row[fieldKey]}
+        </span>
       ),
     },
     {
-      key: "createdAt",
-      title: "Created At",
-      dataIndex: "createdAt",
-      width: 180,
-      defaultVisible: false,
-      render: (val: string) => (val ? new Date(val).toLocaleDateString() : "—"),
-    },
-    {
       key: "actions",
-      title: "Action",
-      width: 120,
-      align: "center",
-      fixed: "right",
+      title: "Actions",
+      width: 110,
+      align: "right",
       locked: true,
-      render: (_: any, record: any) => (
-        <Space size="small">
-          <Tooltip title="Edit">
-            <Button
-              type="text"
-              icon={<EditOutlined style={{ color: tokens.colors[600] }} />}
-              onClick={() => openEdit(record)}
-            />
-          </Tooltip>
-          <Popconfirm
-            title={`Delete "${record[fieldKey]}"?`}
-            onConfirm={() => handleDelete(record._id)}
-            okButtonProps={{ danger: true }}
+      render: (row) => (
+        <div className="inline-flex items-center justify-end gap-1">
+          <button
+            type="button"
+            onClick={() => openEdit(row)}
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[#10B981] cursor-pointer"
           >
-            <Button type="text" danger icon={<DeleteOutlined />} />
-          </Popconfirm>
-        </Space>
+            <Pencil size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDelete(row)}
+            className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500 cursor-pointer"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
       ),
     },
   ];
@@ -182,73 +170,75 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
   return (
     <div>
       <PageHeader
+        eyebrow={eyebrow}
         title={title}
         description={description}
         actions={
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={openCreate}
-            style={{
-              background: tokens.colors[600],
-              borderColor: tokens.colors[600],
-              borderRadius: 8,
-              fontWeight: 600,
-            }}
-          >
-            Add New {fieldLabel}
-          </Button>
+          <button type="button" onClick={openCreate} className={COMMON_UI.pillBtnPrimary}>
+            <Plus size={15} />
+            Add {fieldLabel}
+          </button>
         }
       />
 
-      <Card
-        style={{
-          borderRadius: 14,
-          border: `1px solid ${tokens.colors.surface.border}`,
-          background: tokens.colors.surface.card,
-        }}
-        styles={{ body: { padding: 20 } }}
-      >
-        <CommonDataTable
-          tableId={tableId}
+      <div className={`${COMMON_UI.bentoCard} p-5`}>
+        <SyneticaDataGrid
+          gridId={gridId}
           columns={columns}
-          dataSource={items}
+          data={items}
           loading={loading}
           searchValue={search}
           onSearchChange={setSearch}
           searchPlaceholder={`Search ${fieldLabel.toLowerCase()}...`}
           onRefresh={() => fetchRecords()}
-          scrollX={650}
         />
-      </Card>
+      </div>
 
-      <CommonDrawerForm
+      <SlideOverDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title={editingItem ? `Edit ${fieldLabel}` : `Add New ${fieldLabel}`}
-        subtitle={
-          editingItem
-            ? `Updating "${editingItem[fieldKey]}"`
-            : `Create a new ${fieldLabel.toLowerCase()} record`
-        }
+        title={editingItem ? `Edit ${fieldLabel}` : `Create ${fieldLabel}`}
+        subtitle={`Master configuration for ${title}`}
         icon={icon}
-        loading={saving}
-        submitLabel={editingItem ? "Update" : "Submit"}
-        onSubmit={handleSave}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              className={COMMON_UI.pillBtnGhost}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className={COMMON_UI.pillBtnPrimary}
+            >
+              {saving ? "Saving..." : editingItem ? "Save Changes" : "Create"}
+            </button>
+          </>
+        }
       >
-        <Form form={form} layout="vertical">
-          <Form.Item
-            name={fieldKey}
-            label={<Text strong>{fieldLabel}</Text>}
-            rules={[{ required: true, message: `${fieldLabel} is required` }]}
-          >
-            <Input
+        <form onSubmit={handleSave} className="flex flex-col gap-4">
+          <div>
+            <label className="block text-xs font-bold mb-1.5">{fieldLabel} *</label>
+            <input
+              type="text"
+              value={inputValue}
+              onChange={(e) => {
+                setInputValue(e.target.value);
+                setErrorMsg("");
+              }}
               placeholder={placeholder}
-              style={{ height: 42, borderRadius: 8 }}
+              className={COMMON_UI.inputBase}
             />
-          </Form.Item>
-        </Form>
-      </CommonDrawerForm>
+            {errorMsg && (
+              <p className="text-xs text-rose-500 font-medium mt-1">{errorMsg}</p>
+            )}
+          </div>
+        </form>
+      </SlideOverDrawer>
     </div>
   );
 };
