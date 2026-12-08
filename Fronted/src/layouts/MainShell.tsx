@@ -21,7 +21,7 @@ import {
   Users,
 } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useSyneticaTheme } from "@/context/ThemeContext";
+import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 
 interface NavItem {
@@ -46,8 +46,8 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Business Categories", path: "/settings/business-categories", icon: <FolderKanban size={16} />, group: "Masters" },
 ];
 
-export const SyneticaShell: React.FC = () => {
-  const { isDark, toggleTheme, navLayout, toggleNavLayout } = useSyneticaTheme();
+export const MainShell: React.FC = () => {
+  const { isDark, toggleTheme, navLayout, toggleNavLayout } = useTheme();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();

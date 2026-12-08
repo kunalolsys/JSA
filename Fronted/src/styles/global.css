@@ -62,10 +62,10 @@ h1, h2, h3, h4, .font-heading {
   background: #10b981;
 }
 
-.synetica-th-dragging {
+.crm-th-dragging {
   opacity: 0.45;
 }
-.synetica-th-over {
+.crm-th-over {
   box-shadow: inset 3px 0 0 #10b981;
   background-color: rgba(16, 185, 129, 0.14) !important;
 }

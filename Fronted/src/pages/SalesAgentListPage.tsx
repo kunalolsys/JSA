@@ -5,7 +5,7 @@ import api from "@/lib/api";
 import { MOCK_ROLES, MOCK_SALES_AGENTS } from "@/lib/mockData";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { GridColumn, SyneticaDataGrid } from "@/components/SyneticaDataGrid";
+import { GridColumn, CommonDataGrid } from "@/components/CommonDataGrid";
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
 import { COMMON_UI } from "@/theme/tokens";
 
@@ -196,8 +196,8 @@ export const SalesAgentListPage: React.FC = () => {
       />
 
       <div className={`${COMMON_UI.bentoCard} p-5`}>
-        <SyneticaDataGrid
-          gridId="synetica_v3_sales_agents"
+        <CommonDataGrid
+          gridId="jsa_sales_agents"
           columns={columns}
           data={agents}
           loading={loading}

@@ -5,7 +5,7 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { ProtectedRoute, PublicOnlyRoute } from "@/components/RouteGuards";
-import { SyneticaShell } from "@/layouts/SyneticaShell";
+import { MainShell } from "@/layouts/MainShell";
 import { LoginPage } from "@/pages/LoginPage";
 import { RegisterPage } from "@/pages/RegisterPage";
 import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
@@ -43,7 +43,7 @@ export function App() {
 
               {/* Protected CRM Routes (Redirect to /login if no token) */}
               <Route element={<ProtectedRoute />}>
-                <Route element={<SyneticaShell />}>
+                <Route element={<MainShell />}>
                   <Route path="/" element={<DashboardPage />} />
                   <Route path="/leads" element={<LeadListPage />} />
                   <Route path="/leads/direct-entry" element={<DirectEntryPage />} />
@@ -56,7 +56,7 @@ export function App() {
                     path="/settings/permissions"
                     element={
                       <GenericMasterPage
-                        gridId="synetica_v3_permissions"
+                        gridId="jsa_permissions"
                         eyebrow="RBAC Master"
                         title="Permission Management"
                         description="Define granular access permission keys"
@@ -73,7 +73,7 @@ export function App() {
                     path="/settings/tags"
                     element={
                       <GenericMasterPage
-                        gridId="synetica_v3_tags"
+                        gridId="jsa_tags"
                         eyebrow="Classification Master"
                         title="Tag Management"
                         description="Manage lead segmentation tags"
@@ -90,7 +90,7 @@ export function App() {
                     path="/settings/categories"
                     element={
                       <GenericMasterPage
-                        gridId="synetica_v3_categories"
+                        gridId="jsa_categories"
                         eyebrow="Program Master"
                         title="Category Management"
                         description="Manage workshop & cohort categories"
@@ -107,7 +107,7 @@ export function App() {
                     path="/settings/business-categories"
                     element={
                       <GenericMasterPage
-                        gridId="synetica_v3_biz_categories"
+                        gridId="jsa_biz_categories"
                         eyebrow="Industry Master"
                         title="Business Category Management"
                         description="Configure industry verticals for leads"

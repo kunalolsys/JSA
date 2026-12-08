@@ -5,7 +5,7 @@ import api from "@/lib/api";
 import { MOCK_LEADS } from "@/lib/mockData";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { GridColumn, SyneticaDataGrid } from "@/components/SyneticaDataGrid";
+import { GridColumn, CommonDataGrid } from "@/components/CommonDataGrid";
 import { CodePill } from "@/components/CodePill";
 import { StatusPill } from "@/components/StatusPill";
 import { LeadDetailDrawer } from "@/components/LeadDetailDrawer";
@@ -186,8 +186,8 @@ export const LeadListPage: React.FC = () => {
       />
 
       <div className={`${COMMON_UI.bentoCard} p-5`}>
-        <SyneticaDataGrid
-          gridId="synetica_v3_lead_list"
+        <CommonDataGrid
+          gridId="jsa_lead_list"
           columns={columns}
           data={leads}
           loading={loading}

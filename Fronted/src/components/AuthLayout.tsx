@@ -1,7 +1,7 @@
 import React from "react";
 import { motion } from "framer-motion";
 import { Moon, Sparkles, Sun } from "lucide-react";
-import { useSyneticaTheme } from "@/context/ThemeContext";
+import { useTheme } from "@/context/ThemeContext";
 
 interface AuthLayoutProps {
     title: string;
@@ -16,7 +16,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
     children,
     footer,
 }) => {
-    const { isDark, toggleTheme } = useSyneticaTheme();
+    const { isDark, toggleTheme } = useTheme();
 
     return (
         <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-5 relative">

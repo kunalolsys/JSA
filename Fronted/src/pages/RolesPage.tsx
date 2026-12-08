@@ -3,7 +3,7 @@ import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { MOCK_PERMISSIONS, MOCK_ROLES } from "@/lib/mockData";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { GridColumn, SyneticaDataGrid } from "@/components/SyneticaDataGrid";
+import { GridColumn, CommonDataGrid } from "@/components/CommonDataGrid";
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
 import { COMMON_UI } from "@/theme/tokens";
 
@@ -151,8 +151,8 @@ export const RolesPage: React.FC = () => {
       />
 
       <div className={`${COMMON_UI.bentoCard} p-5`}>
-        <SyneticaDataGrid
-          gridId="synetica_v3_roles"
+        <CommonDataGrid
+          gridId="jsa_roles"
           columns={columns}
           data={filtered}
           searchValue={search}

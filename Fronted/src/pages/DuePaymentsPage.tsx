@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { MOCK_LEADS } from "@/lib/mockData";
 import { PageHeader } from "@/components/PageHeader";
-import { GridColumn, SyneticaDataGrid } from "@/components/SyneticaDataGrid";
+import { GridColumn, CommonDataGrid } from "@/components/CommonDataGrid";
 import { CodePill } from "@/components/CodePill";
 import { StatusPill } from "@/components/StatusPill";
 import { COMMON_UI } from "@/theme/tokens";
@@ -62,11 +62,11 @@ export const DuePaymentsPage: React.FC = () => {
       <PageHeader
         eyebrow="Receivables & Reconciliation"
         title="Due Payment List"
-        description="Accounts flagged by Synetica AI for pending balance recovery"
+        description="Accounts flagged by JSA AI for pending balance recovery"
       />
       <div className={`${COMMON_UI.bentoCard} p-5`}>
-        <SyneticaDataGrid
-          gridId="synetica_v3_due_payments"
+        <CommonDataGrid
+          gridId="jsa_due_payments"
           columns={columns}
           data={dueRows}
           searchValue={search}

@@ -11,7 +11,7 @@ import {
 } from "@/lib/mockData";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { GridColumn, SyneticaDataGrid } from "@/components/SyneticaDataGrid";
+import { GridColumn, CommonDataGrid } from "@/components/CommonDataGrid";
 import { CodePill } from "@/components/CodePill";
 import { StatusPill } from "@/components/StatusPill";
 import { COMMON_UI } from "@/theme/tokens";
@@ -331,8 +331,8 @@ export const ReportFilterPage: React.FC = () => {
       </form>
 
       <div className={`${COMMON_UI.bentoCard} p-5`}>
-        <SyneticaDataGrid
-          gridId="synetica_v3_report_filter"
+        <CommonDataGrid
+          gridId="jsa_report_filter"
           columns={columns}
           data={results}
           loading={loading}

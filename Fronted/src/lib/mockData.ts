@@ -151,7 +151,7 @@ export const MOCK_LEADS = [
   },
 ];
 
-export const MOCK_SYNETICA_STATS = {
+export const MOCK_DASHBOARD_STATS = {
   byRange: {
     "6m": [
       { label: "Jul", synced: 1240, reconciled: 1180, anomalies: 18 },

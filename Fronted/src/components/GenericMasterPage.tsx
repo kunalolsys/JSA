@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
-import { GridColumn, SyneticaDataGrid } from "@/components/SyneticaDataGrid";
+import { GridColumn, CommonDataGrid } from "@/components/CommonDataGrid";
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
 import { COMMON_UI } from "@/theme/tokens";
 
@@ -182,7 +182,7 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
       />
 
       <div className={`${COMMON_UI.bentoCard} p-5`}>
-        <SyneticaDataGrid
+        <CommonDataGrid
           gridId={gridId}
           columns={columns}
           data={items}

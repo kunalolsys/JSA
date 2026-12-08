@@ -31,7 +31,7 @@ import {
   Users,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { MOCK_SYNETICA_STATS } from "@/lib/mockData";
+import { MOCK_DASHBOARD_STATS } from "@/lib/mockData";
 import { PageHeader } from "@/components/PageHeader";
 import { CodePill } from "@/components/CodePill";
 import { StatusPill } from "@/components/StatusPill";
@@ -57,7 +57,7 @@ export const DashboardPage: React.FC = () => {
     errorBar: true,
   });
 
-  const activeSeries = MOCK_SYNETICA_STATS.byRange[timeRange];
+  const activeSeries = MOCK_DASHBOARD_STATS.byRange[timeRange];
 
   const kpis = [
     {
@@ -221,7 +221,7 @@ export const DashboardPage: React.FC = () => {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#34D399]">
-                  Synetica AI Anomaly Guard
+                  JSA AI Anomaly Guard
                 </span>
                 <span className="rounded-full bg-[#10B981]/20 border border-[#10B981]/30 text-[#6EE7B7] px-2.5 py-0.5 text-[10.5px] font-semibold leading-none">
                   2 Deviations Flagged
@@ -493,14 +493,14 @@ export const DashboardPage: React.FC = () => {
                 <ResponsiveContainer>
                   <PieChart>
                     <Pie
-                      data={MOCK_SYNETICA_STATS.sourceHealth}
+                      data={MOCK_DASHBOARD_STATS.sourceHealth}
                       dataKey="value"
                       nameKey="name"
                       innerRadius={56}
                       outerRadius={82}
                       paddingAngle={4}
                     >
-                      {MOCK_SYNETICA_STATS.sourceHealth.map((entry) => (
+                      {MOCK_DASHBOARD_STATS.sourceHealth.map((entry) => (
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
@@ -510,7 +510,7 @@ export const DashboardPage: React.FC = () => {
               </div>
 
               <div className="flex flex-col gap-2">
-                {MOCK_SYNETICA_STATS.sourceHealth.map((s) => (
+                {MOCK_DASHBOARD_STATS.sourceHealth.map((s) => (
                   <div
                     key={s.name}
                     className="flex items-center justify-between rounded-xl bg-[var(--bg-subtle)] px-3 py-2 text-xs"
@@ -551,7 +551,7 @@ export const DashboardPage: React.FC = () => {
               </div>
 
               <div className="flex flex-col gap-2.5">
-                {MOCK_SYNETICA_STATS.anomalies.map((item) => (
+                {MOCK_DASHBOARD_STATS.anomalies.map((item) => (
                   <div
                     key={item.id}
                     className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)]/55 p-3.5"

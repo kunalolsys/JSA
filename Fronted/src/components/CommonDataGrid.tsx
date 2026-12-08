@@ -32,7 +32,7 @@ interface GridPrefs {
   density: "compact" | "comfortable";
 }
 
-interface SyneticaDataGridProps<T extends Record<string, any>> {
+interface CommonDataGridProps<T extends Record<string, any>> {
   gridId: string;
   columns: GridColumn<T>[];
   data: T[];
@@ -47,7 +47,7 @@ interface SyneticaDataGridProps<T extends Record<string, any>> {
   onBulkDelete?: (selectedIds: string[]) => void;
 }
 
-export function SyneticaDataGrid<T extends Record<string, any>>({
+export function CommonDataGrid<T extends Record<string, any>>({
   gridId,
   columns,
   data,
@@ -60,8 +60,8 @@ export function SyneticaDataGrid<T extends Record<string, any>>({
   toolbarExtras,
   enableSelection = false,
   onBulkDelete,
-}: SyneticaDataGridProps<T>) {
-  const storageKey = `synetica_v3_grid_${gridId}`;
+}: CommonDataGridProps<T>) {
+  const storageKey = `jsa_crm_grid_${gridId}`;
   const defaultOrder = useMemo(() => columns.map((c) => c.key), [columns]);
   const defaultHidden = useMemo(
     () => columns.filter((c) => c.defaultVisible === false).map((c) => c.key),
@@ -466,8 +466,8 @@ export function SyneticaDataGrid<T extends Record<string, any>>({
                       isPinned
                         ? "sticky z-20 bg-[var(--grid-header)] shadow-[2px_0_8px_-2px_rgba(16,185,129,0.12)]"
                         : ""
-                    } ${draggedKey === col.key ? "synetica-th-dragging" : ""} ${
-                      overKey === col.key ? "synetica-th-over" : ""
+                    } ${draggedKey === col.key ? "crm-th-dragging" : ""} ${
+                      overKey === col.key ? "crm-th-over" : ""
                     }`}
                   >
                     <div
