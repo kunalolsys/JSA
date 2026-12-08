@@ -5,11 +5,12 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api
 const api = axios.create({
   baseURL: BASE_URL,
   timeout: 30000,
+  withCredentials: true, // Browser ko httpOnly refreshToken cookie bhejne ke liye zaroori
 });
 
 api.interceptors.request.use((config) => {
   const accessToken = localStorage.getItem("jsa_access_token");
-  if (accessToken && accessToken !== "demo-token") {
+  if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;
   }
   return config;
@@ -40,17 +41,6 @@ api.interceptors.response.use(
       !originalRequest.url?.includes("/auth/login") &&
       !originalRequest.url?.includes("/auth/refresh-token")
     ) {
-      const refreshToken = localStorage.getItem("jsa_refresh_token");
-
-      if (!refreshToken) {
-        localStorage.removeItem("jsa_access_token");
-        localStorage.removeItem("jsa_crm_user");
-        if (!window.location.pathname.includes("/login")) {
-          window.location.href = "/login";
-        }
-        return Promise.reject(error);
-      }
-
       if (isRefreshing) {
         return new Promise((resolve, reject) => {
           failedQueue.push({
@@ -67,24 +57,24 @@ api.interceptors.response.use(
       isRefreshing = true;
 
       try {
-        const res = await axios.post(`${BASE_URL}/auth/refresh-token`, {
-          token: refreshToken,
-        });
-        const payload = res.data?.data || res.data;
-        const { accessToken, refreshToken: nextRefreshToken } = payload;
+        // Backend cookie se refreshToken read karke naya accessToken dega
+        const res = await axios.post(
+          `${BASE_URL}/auth/refresh-token`,
+          {},
+          { withCredentials: true }
+        );
 
-        localStorage.setItem("jsa_access_token", accessToken);
-        if (nextRefreshToken) {
-          localStorage.setItem("jsa_refresh_token", nextRefreshToken);
-        }
+        const newAccessToken = res.data?.data?.accessToken || res.data?.accessToken;
+        if (!newAccessToken) throw new Error("No accessToken returned");
 
-        processQueue(null, accessToken);
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
+        localStorage.setItem("jsa_access_token", newAccessToken);
+        processQueue(null, newAccessToken);
+
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
         return api(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
         localStorage.removeItem("jsa_access_token");
-        localStorage.removeItem("jsa_refresh_token");
         localStorage.removeItem("jsa_crm_user");
         if (!window.location.pathname.includes("/login")) {
           window.location.href = "/login";

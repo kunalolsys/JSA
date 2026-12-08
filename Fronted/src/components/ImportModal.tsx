@@ -17,14 +17,27 @@ export const ImportModal: React.FC<{
 
   const handleTemplate = async () => {
     try {
-      const res = await api.get("/leads/import/template", { responseType: "blob" });
-      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const res = await api.get("/leads/import/template", {
+        responseType: "blob",
+      });
+
+      const contentType = res.headers["content-type"] || "text/csv;charset=utf-8;";
+      const isExcel = contentType.includes("spreadsheetml") || contentType.includes("excel");
+      const filename = isExcel
+        ? "jsa_crm_lead_import_template.xlsx"
+        : "jsa_crm_lead_import_template.csv";
+
+      const blob = new Blob([res.data], { type: contentType });
+      const url = window.URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "jsa_crm_lead_import_template.xlsx";
+      a.download = filename;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
     } catch {
-      toast.error("Connect backend server to download sample Excel template.");
+      toast.error("Failed to download sample template.");
     }
   };
 

@@ -104,7 +104,7 @@ export const DashboardPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        eyebrow="AI Finance & Lead Intelligence"
+        eyebrow=""
         title="Executive Command Overview"
         description="Customize your timeframe, chart visualization style, and active dashboard widgets"
         actions={
