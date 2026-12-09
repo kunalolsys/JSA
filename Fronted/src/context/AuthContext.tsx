@@ -8,6 +8,9 @@ export interface AuthUser {
   email: string;
   phoneNumber?: string | null;
   sources: string[];
+  grantedPermissions?: string[];
+  revokedPermissions?: string[];
+  effectivePermissions?: string[];
   role: {
     _id: string;
     name: string;
@@ -79,7 +82,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener("jsa:auth-expired", onAuthExpired);
   }, []);
 
-  // Multi-tab logout sync (agar ek tab me logout ho to baaki tabs bhi logout ho jayein)
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === "jsa_access_token" && !e.newValue) {
@@ -93,7 +95,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async (email: string, password: string) => {
     const data = await authService.login(email, password);
-    // Backend JSON mein sirf { accessToken, user } bhejta hai; refreshToken cookie mein set hota hai
     localStorage.setItem("jsa_access_token", data.accessToken);
     localStorage.setItem("jsa_crm_user", JSON.stringify(data.user));
     setAccessToken(data.accessToken);
@@ -113,10 +114,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!user) return false;
     const roleName = String(user.role?.name || "").toLowerCase();
     if (roleName === "super admin" || roleName === "superadmin") return true;
-    const perms = (user.role?.permissions || []).map((p) =>
+
+    if (Array.isArray(user.effectivePermissions)) {
+      return user.effectivePermissions.includes("*") || user.effectivePermissions.includes(perm);
+    }
+
+    const rolePerms = (user.role?.permissions || []).map((p) =>
       typeof p === "object" ? p.name : String(p)
     );
-    return perms.includes(perm);
+    const granted = user.grantedPermissions || [];
+    const revoked = new Set(user.revokedPermissions || []);
+    const merged = new Set([...rolePerms, ...granted]);
+    for (const r of revoked) merged.delete(r);
+    return merged.has(perm);
   };
 
   return (
@@ -138,6 +148,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
 export const useAuth = () => {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used inside AuthProvider");
+  if (!ctx) throw new Error("useAuth must be inside AuthProvider");
   return ctx;
 };

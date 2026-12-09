@@ -1,16 +1,19 @@
 import * as auth from "../services/auth.service.js";
 import { success } from "../utils/ApiResponse.js";
 import { env } from "../config/env.js";
+
 const cookieOptions = {
   httpOnly: true,
   secure: env.COOKIE_SECURE === "true",
   sameSite: env.COOKIE_SAME_SITE,
   path: "/",
 };
+
 export const register = async (req, res) => {
   const user = await auth.register(req.body);
   return success(res, "Account registered successfully", { user }, 201);
 };
+
 export const login = async (req, res) => {
   const data = await auth.login({ ...req.body, req });
   res.cookie("refreshToken", data.refreshToken, {
@@ -22,6 +25,7 @@ export const login = async (req, res) => {
     user: data.user,
   });
 };
+
 export const refresh = async (req, res) => {
   const token = req.cookies?.refreshToken || req.body.refreshToken;
   const data = await auth.refresh({ token });
@@ -31,18 +35,27 @@ export const refresh = async (req, res) => {
   });
   return success(res, "Token refreshed", { accessToken: data.accessToken });
 };
+
 export const logout = async (req, res) => {
   await auth.logout(req.cookies?.refreshToken || req.body.refreshToken);
   res.clearCookie("refreshToken", cookieOptions);
   return success(res, "Logged out");
 };
+
 export const me = async (req, res) =>
   success(res, "Profile fetched", {
     id: req.user._id,
+    _id: req.user._id,
     fullName: req.user.fullName,
     email: req.user.email,
+    phoneNumber: req.user.phoneNumber,
+    sources: req.user.sources || [],
+    grantedPermissions: req.user.grantedPermissions || [],
+    revokedPermissions: req.user.revokedPermissions || [],
+    effectivePermissions: req.user.effectivePermissions || [],
     role: req.user.role,
   });
+
 export const forgot = async (req, res) => {
   await auth.forgotPassword(req.body.email);
   return success(
@@ -50,10 +63,12 @@ export const forgot = async (req, res) => {
     "If the account exists, password reset instructions have been sent",
   );
 };
+
 export const reset = async (req, res) => {
   await auth.resetPassword({ ...req.body, req });
   return success(res, "Password reset successful");
 };
+
 export const change = async (req, res) => {
   await auth.changePassword({ userId: req.user._id, ...req.body });
   return success(res, "Password changed; please log in again");

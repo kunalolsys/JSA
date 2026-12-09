@@ -1,3 +1,16 @@
+export const MODULE_MATRIX = [
+  { key: "dashboard", label: "Dashboard & KPIs", actions: ["view"] },
+  { key: "lead", label: "Leads & Direct Entry", actions: ["list", "create", "edit", "delete", "restore", "import", "export"] },
+  { key: "report", label: "Reports & Due Payments", actions: ["view", "export"] },
+  { key: "user", label: "Sales Agents & User Access", actions: ["list", "create", "edit", "delete"] },
+  { key: "role", label: "Roles & Permission Matrix", actions: ["list", "create", "edit", "delete"] },
+  { key: "permission", label: "Permissions Master", actions: ["list", "create", "edit", "delete"] },
+  { key: "tag", label: "Tags Master", actions: ["list", "create", "edit", "delete"] },
+  { key: "category", label: "Categories Master", actions: ["list", "create", "edit", "delete"] },
+  { key: "business-category", label: "Business Categories Master", actions: ["list", "create", "edit", "delete"] },
+  { key: "audit", label: "Audit Logs", actions: ["list"] },
+];
+
 export const PERMISSIONS = [
   "dashboard-view",
   "user-list",
@@ -32,5 +45,6 @@ export const PERMISSIONS = [
   "lead-import",
   "lead-export",
   "report-view",
+  "report-export",
   "audit-list",
 ];

@@ -14,6 +14,7 @@ import {
   verifyRefreshToken,
 } from "../utils/jwt.js";
 import { env } from "../config/env.js";
+import { resolveEffectivePermissions } from "../middlewares/auth.middleware.js";
 import ApiError from "../utils/ApiError.js";
 import { writeAudit } from "../utils/auditLogger.js";
 import { sendEmail } from "../utils/email.service.js";
@@ -21,11 +22,15 @@ import Role from "../models/Role.model.js"; // file ke top par import karein
 
 const safeUser = (u) => ({
   id: u._id,
+  _id: u._id,
   fullName: u.fullName,
   email: u.email,
   phoneNumber: u.phoneNumber,
   role: u.role,
   sources: u.sources,
+  grantedPermissions: u.grantedPermissions || [],
+  revokedPermissions: u.revokedPermissions || [],
+  effectivePermissions: resolveEffectivePermissions(u),
 });
 
 export async function register({ fullName, email, phoneNumber, password }) {

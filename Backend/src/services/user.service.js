@@ -6,12 +6,15 @@ import ApiError from "../utils/ApiError.js";
 import { writeAudit } from "../utils/auditLogger.js";
 import { softDelete, restore } from "../utils/softDelete.js";
 import { notify } from "../utils/notification.service.js";
+
 export async function createUser(data, req) {
   if (data.password !== data.confirmPassword)
     throw new ApiError(400, "Password and confirmPassword do not match");
   const { confirmPassword, password, ...rest } = data;
   const user = await User.create({
     ...rest,
+    grantedPermissions: Array.isArray(rest.grantedPermissions) ? rest.grantedPermissions : [],
+    revokedPermissions: Array.isArray(rest.revokedPermissions) ? rest.revokedPermissions : [],
     password: await hashPassword(password),
     createdBy: req.user._id,
   });
@@ -31,6 +34,7 @@ export async function createUser(data, req) {
   }).catch(() => {});
   return User.findById(user._id).populate("role").select("-password");
 }
+
 export async function listUsers(query) {
   const { page, limit, skip } = getPagination(query);
   const filter = { isDeleted: false };
@@ -46,7 +50,11 @@ export async function listUsers(query) {
   const [data, total] = await Promise.all([
     User.find(filter)
       .select("-password")
-      .populate("role", "name")
+      .populate({
+        path: "role",
+        select: "name permissions",
+        populate: { path: "permissions", select: "name" },
+      })
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(limit)
@@ -55,13 +63,19 @@ export async function listUsers(query) {
   ]);
   return { data, meta: getMeta(page, limit, total) };
 }
+
 export async function getUser(id) {
   const u = await User.findOne({ _id: id, isDeleted: false })
     .select("-password")
-    .populate("role", "name");
+    .populate({
+      path: "role",
+      select: "name permissions",
+      populate: { path: "permissions", select: "name" },
+    });
   if (!u) throw new ApiError(404, "Sales agent not found");
   return u;
 }
+
 export async function updateUser(id, data, req) {
   if (data.password && data.password !== data.confirmPassword)
     throw new ApiError(400, "Password confirmation mismatch");
@@ -71,14 +85,29 @@ export async function updateUser(id, data, req) {
   if (!old) throw new ApiError(404, "Sales agent not found");
   const patch = { ...data, updatedBy: req.user._id };
   delete patch.confirmPassword;
-  if (patch.password) patch.password = await hashPassword(patch.password);
+  if (patch.password) {
+    patch.password = await hashPassword(patch.password);
+  } else {
+    delete patch.password;
+  }
+  if (data.grantedPermissions !== undefined) {
+    patch.grantedPermissions = Array.isArray(data.grantedPermissions) ? data.grantedPermissions : [];
+  }
+  if (data.revokedPermissions !== undefined) {
+    patch.revokedPermissions = Array.isArray(data.revokedPermissions) ? data.revokedPermissions : [];
+  }
+
   const updated = await User.findByIdAndUpdate(
     id,
     { $set: patch },
     { new: true, runValidators: true },
   )
     .select("-password")
-    .populate("role", "name");
+    .populate({
+      path: "role",
+      select: "name permissions",
+      populate: { path: "permissions", select: "name" },
+    });
   await writeAudit({
     req,
     module: "users",
@@ -90,6 +119,7 @@ export async function updateUser(id, data, req) {
   });
   return updated;
 }
+
 export async function deleteUser(id, req) {
   const doc = await softDelete(
     User,
@@ -108,6 +138,7 @@ export async function deleteUser(id, req) {
   });
   return doc;
 }
+
 export async function restoreUser(id, req) {
   const doc = await restore(User, id, req.user._id);
   if (!doc) throw new ApiError(404, "Deleted sales agent not found");

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { CheckSquare, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import api from "@/lib/api";
 import { roleService } from "@/services/role.service";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
@@ -13,11 +14,23 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PermissionGuard } from "@/components/PermissionGuard";
 import { COMMON_UI } from "@/theme/tokens";
 
+const ACTION_COLUMNS = [
+  { key: "view", label: "View" },
+  { key: "list", label: "List" },
+  { key: "create", label: "Create" },
+  { key: "edit", label: "Edit" },
+  { key: "delete", label: "Delete" },
+  { key: "restore", label: "Restore" },
+  { key: "import", label: "Import" },
+  { key: "export", label: "Export" },
+];
+
 export const RolesPage: React.FC = () => {
   const toast = useToast();
 
   const [roles, setRoles] = useState<any[]>([]);
-  const [allPermissions, setAllPermissions] = useState<any[]>([]);
+  const [modules, setModules] = useState<any[]>([]);
+  const [permIdByName, setPermIdByName] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
@@ -66,17 +79,24 @@ export const RolesPage: React.FC = () => {
     }
   };
 
-  const fetchPermissions = async () => {
+  const fetchMatrix = async () => {
     try {
-      const list = await roleService.getPermissionsList();
-      setAllPermissions(Array.isArray(list) ? list : []);
+      const res = await api.get("/roles/matrix");
+      const mods = res.data?.data?.modules || [];
+      const perms = res.data?.data?.permissions || [];
+      setModules(mods);
+      const map: Record<string, string> = {};
+      perms.forEach((p: any) => {
+        map[p.name] = p._id;
+      });
+      setPermIdByName(map);
     } catch {
-      setAllPermissions([]);
+      setModules([]);
     }
   };
 
   useEffect(() => {
-    fetchPermissions();
+    fetchMatrix();
   }, []);
 
   useEffect(() => {
@@ -105,10 +125,23 @@ export const RolesPage: React.FC = () => {
     setDrawerOpen(true);
   };
 
-  const togglePerm = (id: string) => {
+  const togglePerm = (id?: string) => {
+    if (!id) return;
     setSelectedPerms((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
+  };
+
+  const toggleModuleRow = (mod: any) => {
+    const rowIds = mod.actions
+      .map((act: string) => permIdByName[`${mod.key}-${act}`])
+      .filter(Boolean);
+    const allChecked = rowIds.length > 0 && rowIds.every((id: string) => selectedPerms.includes(id));
+    if (allChecked) {
+      setSelectedPerms((prev) => prev.filter((id) => !rowIds.includes(id)));
+    } else {
+      setSelectedPerms((prev) => Array.from(new Set([...prev, ...rowIds])));
+    }
   };
 
   const handleSave = async (e?: React.FormEvent) => {
@@ -127,7 +160,7 @@ export const RolesPage: React.FC = () => {
 
       if (editingRole) {
         await roleService.update(editingRole._id, payload);
-        toast.success("Role updated successfully!");
+        toast.success("Role matrix updated successfully!");
       } else {
         await roleService.create(payload);
         toast.success("Role created successfully!");
@@ -164,6 +197,8 @@ export const RolesPage: React.FC = () => {
     }
   };
 
+  const allPermIds = Object.values(permIdByName);
+
   const columns: GridColumn[] = [
     {
       key: "srNo",
@@ -184,15 +219,15 @@ export const RolesPage: React.FC = () => {
     },
     {
       key: "permissions",
-      title: "Mapped Permissions",
+      title: "Module Permissions",
       render: (r) =>
         String(r.name || "").toLowerCase() === "super admin" ? (
           <span className="rounded-full bg-emerald-500/15 border border-emerald-500/25 text-[#059669] dark:text-[#34D399] px-3 py-1 text-xs font-bold leading-none whitespace-nowrap">
-            Full System Access
+            Full System Access (*)
           </span>
         ) : (r.permissions || []).length > 0 ? (
           <div className="flex flex-wrap gap-1.5">
-            {r.permissions.map((p: any, idx: number) => {
+            {r.permissions.slice(0, 7).map((p: any, idx: number) => {
               const label = typeof p === "object" ? p.name : String(p);
               const key = typeof p === "object" ? p._id : `${p}-${idx}`;
               return (
@@ -204,6 +239,11 @@ export const RolesPage: React.FC = () => {
                 </span>
               );
             })}
+            {r.permissions.length > 7 && (
+              <span className="rounded-full bg-[#10B981]/15 text-[#059669] dark:text-[#34D399] px-2.5 py-1 text-[11px] font-bold leading-none whitespace-nowrap">
+                +{r.permissions.length - 7} more
+              </span>
+            )}
           </div>
         ) : (
           <span className="text-xs text-[var(--text-muted)]">No permissions mapped</span>
@@ -221,7 +261,7 @@ export const RolesPage: React.FC = () => {
             <button
               type="button"
               onClick={() => openEdit(r)}
-              title="Edit Role"
+              title="Edit Role Matrix"
               className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[#10B981] cursor-pointer"
             >
               <Pencil size={14} />
@@ -246,8 +286,8 @@ export const RolesPage: React.FC = () => {
     <div>
       <PageHeader
         eyebrow="Access Control"
-        title="Roles & RBAC Matrix"
-        description="Define system roles and toggle permission pills"
+        title="Roles & Module Action Matrix"
+        description="Configure module-wise View, List, Create, Edit, Delete, Restore, Import, and Export permissions per role"
         actions={
           <PermissionGuard permission="role-create" fallback={null}>
             <button
@@ -290,9 +330,10 @@ export const RolesPage: React.FC = () => {
       <SlideOverDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title={editingRole ? "Edit Role" : "Create New Role"}
-        subtitle="Configure role title and mapped RBAC permissions"
+        title={editingRole ? `Edit Role Matrix: ${editingRole.name}` : "Create New Role"}
+        subtitle="Check module-wise actions (View, Create, Edit, Delete, Import, Export)"
         icon={<ShieldCheck size={18} />}
+        widthClass="max-w-4xl"
         footer={
           <>
             <button
@@ -308,7 +349,7 @@ export const RolesPage: React.FC = () => {
               onClick={() => handleSave()}
               className={COMMON_UI.pillBtnPrimary}
             >
-              {saving ? "Saving..." : editingRole ? "Update Role" : "Save Role"}
+              {saving ? "Saving..." : editingRole ? "Update Role Matrix" : "Save Role"}
             </button>
           </>
         }
@@ -324,8 +365,9 @@ export const RolesPage: React.FC = () => {
                 if (nameError) setNameError("");
               }}
               placeholder="e.g. Sales Manager"
-              className={`${COMMON_UI.inputBase} ${nameError ? "!border-rose-500 focus:!ring-rose-500/20" : ""
-                }`}
+              className={`${COMMON_UI.inputBase} ${
+                nameError ? "!border-rose-500 focus:!ring-rose-500/20" : ""
+              }`}
             />
             {nameError && (
               <p className="text-[11.5px] font-medium text-rose-500 mt-1 m-0">
@@ -336,50 +378,73 @@ export const RolesPage: React.FC = () => {
 
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="block text-xs font-bold">Assign Permissions</label>
-              {allPermissions.length > 0 && (
+              <label className="block text-xs font-bold">Module Action Matrix</label>
+              {allPermIds.length > 0 && (
                 <button
                   type="button"
                   onClick={() =>
                     setSelectedPerms(
-                      selectedPerms.length === allPermissions.length
-                        ? []
-                        : allPermissions.map((p) => p._id)
+                      selectedPerms.length === allPermIds.length ? [] : allPermIds
                     )
                   }
                   className="text-[11px] font-semibold text-[#059669] dark:text-[#34D399] hover:underline cursor-pointer"
                 >
-                  {selectedPerms.length === allPermissions.length
+                  {selectedPerms.length === allPermIds.length
                     ? "Deselect All"
                     : "Select All"}
                 </button>
               )}
             </div>
 
-            {allPermissions.length === 0 ? (
-              <p className="text-xs text-[var(--text-muted)] m-0">
-                No permissions found. Create permissions first under Masters → Permissions.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {allPermissions.map((p) => {
-                  const active = selectedPerms.includes(p._id);
-                  return (
-                    <button
-                      key={p._id}
-                      type="button"
-                      onClick={() => togglePerm(p._id)}
-                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold leading-none whitespace-nowrap cursor-pointer transition-all ${active
-                        ? "bg-[#10B981] text-white shadow-xs"
-                        : "border border-[var(--border-color)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
-                        }`}
-                    >
-                      {p.name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <div className="overflow-x-auto rounded-2xl border border-[var(--border-color)]">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-[var(--grid-header)] text-[#065F46] dark:text-[#A7F3D0]">
+                  <tr>
+                    <th className="p-3 font-bold">Module (Click to toggle row)</th>
+                    {ACTION_COLUMNS.map((col) => (
+                      <th key={col.key} className="p-2.5 text-center font-bold uppercase text-[10px]">
+                        {col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-color)]">
+                  {modules.map((mod: any) => (
+                    <tr key={mod.key} className="hover:bg-[var(--bg-subtle)]/50">
+                      <td className="p-3 font-bold whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => toggleModuleRow(mod)}
+                          className="inline-flex items-center gap-1.5 hover:text-[#10B981] cursor-pointer"
+                        >
+                          <CheckSquare size={13} className="text-[#10B981]" />
+                          <span>{mod.label}</span>
+                        </button>
+                      </td>
+                      {ACTION_COLUMNS.map((col) => {
+                        const supported = mod.actions.includes(col.key);
+                        const permId = permIdByName[`${mod.key}-${col.key}`];
+                        const checked = permId ? selectedPerms.includes(permId) : false;
+                        return (
+                          <td key={col.key} className="p-2.5 text-center">
+                            {supported && permId ? (
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => togglePerm(permId)}
+                                className="accent-[#10B981] w-3.5 h-3.5 rounded cursor-pointer"
+                              />
+                            ) : (
+                              <span className="text-[var(--text-muted)] opacity-30">—</span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </form>
       </SlideOverDrawer>
