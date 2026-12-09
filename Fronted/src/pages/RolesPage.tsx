@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CheckSquare, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { CheckSquare, Pencil, Plus, Shield, ShieldCheck, SquarePen, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import { roleService } from "@/services/role.service";
 import { useToast } from "@/context/ToastContext";
@@ -13,6 +13,7 @@ import { SlideOverDrawer } from "@/components/SlideOverDrawer";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PermissionGuard } from "@/components/PermissionGuard";
 import { COMMON_UI } from "@/theme/tokens";
+import { CommonInput } from "@/components/CommonInput";
 
 const ACTION_COLUMNS = [
   { key: "view", label: "View" },
@@ -256,25 +257,39 @@ export const RolesPage: React.FC = () => {
       align: "right",
       locked: true,
       render: (r) => (
-        <div className="inline-flex items-center justify-end gap-1">
+        // Top import mein SquarePen aur Trash add kar lein:
+        // import { Plus, Search, ShieldCheck, SquarePen, Trash } from "lucide-react";
+
+        <div className="inline-flex items-center justify-end gap-1.5">
           <PermissionGuard permission="role-edit" fallback={null}>
             <button
               type="button"
               onClick={() => openEdit(r)}
               title="Edit Role Matrix"
-              className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[#10B981] cursor-pointer"
+              aria-label="Edit Role Matrix"
+              className="group/edit h-8 w-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[#10B981]/50 hover:bg-[#10B981]/10 text-[var(--text-secondary)] hover:text-[#059669] dark:hover:text-[#34D399] inline-flex items-center justify-center shadow-2xs transition-all duration-150 cursor-pointer active:scale-95"
             >
-              <Pencil size={14} />
+              <SquarePen
+                size={14}
+                strokeWidth={2.2}
+                className="transition-transform duration-150 group-hover/edit:scale-110"
+              />
             </button>
           </PermissionGuard>
+
           <PermissionGuard permission="role-delete" fallback={null}>
             <button
               type="button"
               onClick={() => setDeleteTarget(r)}
               title="Delete Role"
-              className="p-1.5 rounded-lg hover:bg-rose-500/10 text-rose-500 cursor-pointer"
+              aria-label="Delete Role"
+              className="group/del h-8 w-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-rose-500/40 hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500 inline-flex items-center justify-center shadow-2xs transition-all duration-150 cursor-pointer active:scale-95"
             >
-              <Trash2 size={14} />
+              <Trash2
+                size={14}
+                strokeWidth={2.2}
+                className="transition-transform duration-150 group-hover/del:scale-110"
+              />
             </button>
           </PermissionGuard>
         </div>
@@ -355,26 +370,19 @@ export const RolesPage: React.FC = () => {
         }
       >
         <form onSubmit={handleSave} className="flex flex-col gap-4">
-          <div>
-            <label className="block text-xs font-bold mb-1.5">Role Name *</label>
-            <input
-              type="text"
-              value={roleName}
-              onChange={(e) => {
-                setRoleName(e.target.value);
-                if (nameError) setNameError("");
-              }}
-              placeholder="e.g. Sales Manager"
-              className={`${COMMON_UI.inputBase} ${
-                nameError ? "!border-rose-500 focus:!ring-rose-500/20" : ""
-              }`}
-            />
-            {nameError && (
-              <p className="text-[11.5px] font-medium text-rose-500 mt-1 m-0">
-                {nameError}
-              </p>
-            )}
-          </div>
+          <CommonInput
+            label="Role Name"
+            required
+            placeholder="e.g. Sales Manager"
+            value={roleName}
+            leftIcon={<Shield size={14} />}
+            clearable
+            error={nameError}
+            onChange={(e) => {
+              setRoleName(e.target.value);
+              if (nameError) setNameError("");
+            }}
+          />
 
           <div>
             <div className="flex items-center justify-between mb-2">

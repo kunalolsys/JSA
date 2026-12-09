@@ -82,18 +82,16 @@ export const AddSalesAgentPage: React.FC = () => {
 
   const roleOptions: SelectOption[] = useMemo(
     () =>
-      roles.map((r) => ({
-        label: r.name,
-        value: r._id,
-        subLabel:
-          String(r.name || "").toLowerCase() === "super admin"
-            ? "Full System Access"
-            : `${(r.permissions || []).length} permissions`,
-      })),
+      roles
+        .filter((r) => !/^super\s*admin$/i.test(String(r.name || "")))
+        .map((r) => ({
+          label: r.name,
+          value: r._id,
+          subLabel: `${(r.permissions || []).length} permissions`,
+        })),
     [roles]
   );
 
-  // Field-level validation matching DirectEntryPage pattern
   const validateField = (name: string, val: any, currentForm = form): string => {
     switch (name) {
       case "role":
@@ -184,67 +182,82 @@ export const AddSalesAgentPage: React.FC = () => {
   };
 
   const selectedRoleObj = roles.find((r) => r._id === form.role);
-  const roleInheritedPerms = new Set(
-    (selectedRoleObj?.permissions || []).map((p: any) =>
-      typeof p === "object" ? p.name : String(p)
-    )
+  const roleInheritedPerms = useMemo(
+    () =>
+      new Set<string>(
+        (selectedRoleObj?.permissions || []).map((p: any) =>
+          typeof p === "object" ? p.name : String(p)
+        )
+      ),
+    [selectedRoleObj]
   );
   const isSuperAdminRole =
     String(selectedRoleObj?.name || "").toLowerCase() === "super admin";
 
+  const hasUserCustomPerms =
+    form.grantedPermissions.length > 0 || form.revokedPermissions.length > 0;
+
   const isEffectiveChecked = (permName: string) => {
     if (isSuperAdminRole) return true;
-    if (form.revokedPermissions.includes(permName)) return false;
-    if (form.grantedPermissions.includes(permName)) return true;
+    if (hasUserCustomPerms) {
+      return (
+        form.grantedPermissions.includes(permName) &&
+        !form.revokedPermissions.includes(permName)
+      );
+    }
     return roleInheritedPerms.has(permName);
   };
 
   const toggleUserPerm = (permName: string) => {
     if (isSuperAdminRole) return;
-    const inherited = roleInheritedPerms.has(permName);
-    const active = isEffectiveChecked(permName);
 
-    if (active) {
-      if (inherited) {
-        setForm((p) => ({
-          ...p,
-          revokedPermissions: Array.from(
-            new Set([...p.revokedPermissions, permName])
-          ),
-          grantedPermissions: p.grantedPermissions.filter((x) => x !== permName),
-        }));
-      } else {
-        setForm((p) => ({
-          ...p,
-          grantedPermissions: p.grantedPermissions.filter((x) => x !== permName),
-        }));
-      }
+    const currentSet = new Set<string>(
+      hasUserCustomPerms
+        ? form.grantedPermissions.filter(
+          (x) => !form.revokedPermissions.includes(x)
+        )
+        : Array.from(roleInheritedPerms)
+    );
+
+    if (currentSet.has(permName)) {
+      currentSet.delete(permName);
     } else {
-      if (inherited) {
-        setForm((p) => ({
-          ...p,
-          revokedPermissions: p.revokedPermissions.filter((x) => x !== permName),
-        }));
-      } else {
-        setForm((p) => ({
-          ...p,
-          grantedPermissions: Array.from(
-            new Set([...p.grantedPermissions, permName])
-          ),
-          revokedPermissions: p.revokedPermissions.filter((x) => x !== permName),
-        }));
-      }
+      currentSet.add(permName);
     }
+
+    setForm((prev) => ({
+      ...prev,
+      grantedPermissions: Array.from(currentSet),
+      revokedPermissions: currentSet.size === 0 ? ["__CUSTOM_EMPTY__"] : [],
+    }));
   };
 
   const toggleModuleRow = (mod: any) => {
     if (isSuperAdminRole) return;
     const rowPerms = mod.actions.map((act: string) => `${mod.key}-${act}`);
     const allChecked = rowPerms.every((p: string) => isEffectiveChecked(p));
-    rowPerms.forEach((permName: string) => {
-      if (allChecked && isEffectiveChecked(permName)) toggleUserPerm(permName);
-      if (!allChecked && !isEffectiveChecked(permName)) toggleUserPerm(permName);
-    });
+
+    const currentSet = new Set<string>(
+      hasUserCustomPerms
+        ? form.grantedPermissions.filter(
+          (x) => !form.revokedPermissions.includes(x)
+        )
+        : Array.from(roleInheritedPerms)
+    );
+
+    for (const permName of rowPerms) {
+      if (allChecked) {
+        currentSet.delete(permName);
+      } else {
+        currentSet.add(permName);
+      }
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      grantedPermissions: Array.from(currentSet),
+      revokedPermissions: currentSet.size === 0 ? ["__CUSTOM_EMPTY__"] : [],
+    }));
   };
 
   const handleReset = () => {
@@ -275,6 +288,22 @@ export const AddSalesAgentPage: React.FC = () => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const noAutofillProps = {
+    autoComplete: "new-password",
+    autoCorrect: "off",
+    autoCapitalize: "off",
+    spellCheck: false,
+    "data-lpignore": "true",
+    "data-1p-ignore": "true",
+    "data-bwignore": "true",
+    "data-form-type": "other",
+    readOnly: true,
+    onPointerDown: (e: React.PointerEvent<HTMLInputElement>) =>
+      e.currentTarget.removeAttribute("readOnly"),
+    onFocus: (e: React.FocusEvent<HTMLInputElement>) =>
+      e.currentTarget.removeAttribute("readOnly"),
   };
 
   return (
@@ -308,9 +337,28 @@ export const AddSalesAgentPage: React.FC = () => {
       <form
         ref={formRef}
         onSubmit={handleSubmit}
+        autoComplete="off"
         noValidate
         className={`${COMMON_UI.bentoCard} p-6 max-w-4xl`}
       >
+        {/* Hidden credential decoy inputs so browser autofill stops here */}
+        <input
+          type="text"
+          name="fake_username_trap"
+          autoComplete="username"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="hidden"
+        />
+        <input
+          type="password"
+          name="fake_password_trap"
+          autoComplete="current-password"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="hidden"
+        />
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <CommonSelect
             label="Role"
@@ -328,68 +376,106 @@ export const AddSalesAgentPage: React.FC = () => {
           <CommonInput
             label="Full Name"
             required
+            name="agent_full_name_new"
             placeholder="Agent full name"
             value={form.fullName}
             leftIcon={<User size={14} />}
             clearable
             error={errors.fullName}
-            onChange={(e) => handleFieldChange("fullName", e.target.value)}
-            onBlur={() => handleFieldBlur("fullName")}
+            {...noAutofillProps}
+            onChange={(e) => {
+              if (document.activeElement !== e.currentTarget) return;
+              handleFieldChange("fullName", e.target.value);
+            }}
+            onBlur={(e) => {
+              e.currentTarget.setAttribute("readOnly", "true");
+              handleFieldBlur("fullName");
+            }}
           />
 
           <CommonInput
             label="Email Address"
             required
             type="email"
+            name="agent_email_new"
             placeholder="agent@openlogicsys.com"
             value={form.email}
             leftIcon={<Mail size={14} />}
             clearable
             error={errors.email}
-            onChange={(e) => handleFieldChange("email", e.target.value)}
-            onBlur={() => handleFieldBlur("email")}
+            {...noAutofillProps}
+            onChange={(e) => {
+              if (document.activeElement !== e.currentTarget) return;
+              handleFieldChange("email", e.target.value);
+            }}
+            onBlur={(e) => {
+              e.currentTarget.setAttribute("readOnly", "true");
+              handleFieldBlur("email");
+            }}
           />
 
           <CommonInput
             label="Phone Number"
             type="tel"
+            name="agent_phone_new"
             maxLength={10}
             placeholder="10-digit mobile number"
             value={form.phoneNumber}
             leftIcon={<Phone size={14} />}
             clearable
             error={errors.phoneNumber}
-            onChange={(e) =>
+            {...noAutofillProps}
+            onChange={(e) => {
+              if (document.activeElement !== e.currentTarget) return;
               handleFieldChange(
                 "phoneNumber",
                 e.target.value.replace(/\D/g, "").slice(0, 10)
-              )
-            }
-            onBlur={() => handleFieldBlur("phoneNumber")}
+              );
+            }}
+            onBlur={(e) => {
+              e.currentTarget.setAttribute("readOnly", "true");
+              handleFieldBlur("phoneNumber");
+            }}
           />
 
           <CommonInput
             label="Password"
             required
             type="password"
+            name="agent_pass_new"
             placeholder="Minimum 6 characters"
             value={form.password}
             leftIcon={<Lock size={14} />}
             error={errors.password}
-            onChange={(e) => handleFieldChange("password", e.target.value)}
-            onBlur={() => handleFieldBlur("password")}
+            {...noAutofillProps}
+            onChange={(e) => {
+              if (document.activeElement !== e.currentTarget) return;
+              handleFieldChange("password", e.target.value);
+            }}
+            onBlur={(e) => {
+              e.currentTarget.setAttribute("readOnly", "true");
+              handleFieldBlur("password");
+            }}
           />
 
           <CommonInput
             label="Confirm Password"
             required
             type="password"
+            name="agent_confirm_pass_new"
             placeholder="Re-enter password"
             value={form.confirmPassword}
             leftIcon={<Lock size={14} />}
             error={errors.confirmPassword}
-            onChange={(e) => handleFieldChange("confirmPassword", e.target.value)}
-            onBlur={() => handleFieldBlur("confirmPassword")}
+            {...noAutofillProps}
+            onChange={(e) => {
+              if (document.activeElement !== e.currentTarget) return;
+              handleFieldChange("confirmPassword", e.target.value);
+            }}
+            onBlur={(e) => {
+              e.currentTarget.setAttribute("readOnly", "true");
+              handleFieldBlur("confirmPassword");
+            }}
           />
 
           <div className="md:col-span-2">
@@ -409,15 +495,40 @@ export const AddSalesAgentPage: React.FC = () => {
           {/* User-Wise Module Permission Matrix */}
           {form.role && (
             <div className="md:col-span-2 border-t border-[var(--border-color)] pt-4 mt-1">
-              <div className="text-xs font-extrabold flex items-center gap-1.5 mb-1">
-                <KeyRound size={14} className="text-[#10B981]" />
-                <span>
-                  User-Wise Module Permissions (View, Create, Edit, Delete, Import, Export)
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <div className="text-xs font-extrabold flex items-center gap-1.5">
+                  <KeyRound size={14} className="text-[#10B981]" />
+                  <span>
+                    User-Wise Module Permissions (View, Create, Edit, Delete, Import, Export)
+                  </span>
+                </div>
+                {hasUserCustomPerms && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((p) => ({
+                        ...p,
+                        grantedPermissions: [],
+                        revokedPermissions: [],
+                      }))
+                    }
+                    className="text-[11px] font-bold text-[#059669] dark:text-[#34D399] hover:underline cursor-pointer"
+                  >
+                    Reset to Role Defaults
+                  </button>
+                )}
               </div>
               <p className="text-[11px] text-[var(--text-muted)] mb-2.5">
-                Pre-checked actions are inherited from{" "}
-                <strong>{selectedRoleObj?.name}</strong>. Customize individual permissions for this user below:
+                {hasUserCustomPerms ? (
+                  <>
+                    Custom user-wise permissions active (<strong>{form.grantedPermissions.length}</strong> selected). Only checked permissions below will apply to this user.
+                  </>
+                ) : (
+                  <>
+                    Inheriting default permissions from{" "}
+                    <strong>{selectedRoleObj?.name}</strong>. Uncheck or check any action to customize strictly for this user:
+                  </>
+                )}
               </p>
 
               <div className="overflow-x-auto rounded-2xl border border-[var(--border-color)]">
@@ -454,13 +565,13 @@ export const AddSalesAgentPage: React.FC = () => {
                           const checked = supported
                             ? isEffectiveChecked(permName)
                             : false;
-                          const isOverridden =
-                            form.grantedPermissions.includes(permName) ||
-                            form.revokedPermissions.includes(permName);
+                          const isCustomDiff =
+                            hasUserCustomPerms &&
+                            checked !== roleInheritedPerms.has(permName);
                           return (
                             <td
                               key={col.key}
-                              className={`p-2 text-center ${isOverridden ? "bg-amber-500/12" : ""
+                              className={`p-2 text-center ${isCustomDiff ? "bg-amber-500/12" : ""
                                 }`}
                             >
                               {supported ? (

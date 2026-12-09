@@ -116,19 +116,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (roleName === "super admin" || roleName === "superadmin") return true;
 
     if (Array.isArray(user.effectivePermissions)) {
-      return user.effectivePermissions.includes("*") || user.effectivePermissions.includes(perm);
+      return (
+        user.effectivePermissions.includes("*") ||
+        user.effectivePermissions.includes(perm)
+      );
+    }
+
+    const granted = (user.grantedPermissions || []).filter(Boolean);
+    const revoked = (user.revokedPermissions || []).filter(Boolean);
+
+    // User-wise override active hai toh SIRF user ki grantedPermissions check karein
+    if (granted.length > 0 || revoked.length > 0) {
+      return granted.includes(perm) && !revoked.includes(perm);
     }
 
     const rolePerms = (user.role?.permissions || []).map((p) =>
       typeof p === "object" ? p.name : String(p)
     );
-    const granted = user.grantedPermissions || [];
-    const revoked = new Set(user.revokedPermissions || []);
-    const merged = new Set([...rolePerms, ...granted]);
-    for (const r of revoked) merged.delete(r);
-    return merged.has(perm);
+    return rolePerms.includes(perm);
   };
-
   return (
     <AuthContext.Provider
       value={{

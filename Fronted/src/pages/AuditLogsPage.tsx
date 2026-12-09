@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
     Activity,
     ArrowRight,
@@ -24,7 +24,10 @@ import {
     GridPaginationMeta,
 } from "@/components/CommonDataGrid";
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
+import { CommonSelect, SelectOption } from "@/components/CommonSelect";
+import { CommonInput } from "@/components/CommonInput";
 import { COMMON_UI } from "@/theme/tokens";
+import { CommonDateInput } from "@/components/CommonDateInput";
 
 const ACTION_STYLES: Record<string, string> = {
     CREATE: "bg-emerald-500/12 text-[#059669] dark:text-[#34D399] border-emerald-500/25",
@@ -36,26 +39,26 @@ const ACTION_STYLES: Record<string, string> = {
     PASSWORD_RESET: "bg-orange-500/12 text-orange-600 dark:text-orange-400 border-orange-500/25",
 };
 
-const MODULES = [
-    "auth",
-    "Role",
-    "Permission",
-    "User",
-    "Lead",
-    "Agent",
-    "Tag",
-    "Category",
-    "BusinessCategory",
+const MODULE_OPTIONS: SelectOption[] = [
+    { label: "Authentication (auth)", value: "auth" },
+    { label: "Role", value: "Role" },
+    { label: "Permission", value: "Permission" },
+    { label: "User", value: "User" },
+    { label: "Lead", value: "Lead" },
+    { label: "Agent", value: "Agent" },
+    { label: "Tag", value: "Tag" },
+    { label: "Category", value: "Category" },
+    { label: "Business Category", value: "BusinessCategory" },
 ];
 
-const ACTIONS = [
-    "CREATE",
-    "UPDATE",
-    "DELETE",
-    "RESTORE",
-    "LOGIN",
-    "LOGOUT",
-    "PASSWORD_RESET",
+const ACTION_OPTIONS: SelectOption[] = [
+    { label: "CREATE", value: "CREATE" },
+    { label: "UPDATE", value: "UPDATE" },
+    { label: "DELETE", value: "DELETE" },
+    { label: "RESTORE", value: "RESTORE" },
+    { label: "LOGIN", value: "LOGIN" },
+    { label: "LOGOUT", value: "LOGOUT" },
+    { label: "PASSWORD_RESET", value: "PASSWORD_RESET" },
 ];
 
 const formatDateTime = (iso?: string) => {
@@ -87,6 +90,7 @@ export const AuditLogsPage: React.FC = () => {
 
     const [logs, setLogs] = useState<any[]>([]);
     const [loading, setLoading] = useState(false);
+    const [quickSearch, setQuickSearch] = useState("");
 
     // Filters
     const [moduleFilter, setModuleFilter] = useState("");
@@ -152,11 +156,32 @@ export const AuditLogsPage: React.FC = () => {
         setFromDate("");
         setToDate("");
         setUserFilter(null);
+        setQuickSearch("");
     };
 
     const hasActiveFilters = Boolean(
-        moduleFilter || actionFilter || fromDate || toDate || userFilter
+        moduleFilter || actionFilter || fromDate || toDate || userFilter || quickSearch
     );
+
+    const filteredLogs = useMemo(() => {
+        const q = quickSearch.trim().toLowerCase();
+        if (!q) return logs;
+        return logs.filter((row) =>
+            [
+                row.performedByName,
+                row.performedByEmail,
+                row.module,
+                row.action,
+                row.entityType,
+                row.entityId,
+                row.description,
+                row.ipAddress,
+                ...(row.changedFields || []),
+            ]
+                .filter(Boolean)
+                .some((val) => String(val).toLowerCase().includes(q))
+        );
+    }, [logs, quickSearch]);
 
     const columns: GridColumn[] = [
         {
@@ -189,7 +214,7 @@ export const AuditLogsPage: React.FC = () => {
         {
             key: "performedByName",
             title: "Performed By",
-            width: 210,
+            width: 215,
             render: (row) => (
                 <div className="flex items-center gap-2.5">
                     <div className="h-7 w-7 rounded-full bg-[#10B981]/15 border border-[#10B981]/25 text-[#059669] dark:text-[#34D399] flex items-center justify-center text-xs font-bold shrink-0">
@@ -225,7 +250,7 @@ export const AuditLogsPage: React.FC = () => {
         {
             key: "action",
             title: "Action",
-            width: 140,
+            width: 145,
             render: (row) => {
                 const style =
                     ACTION_STYLES[row.action] ||
@@ -242,7 +267,7 @@ export const AuditLogsPage: React.FC = () => {
         {
             key: "module",
             title: "Module / Entity",
-            width: 170,
+            width: 175,
             render: (row) => (
                 <div className="flex flex-col">
                     <span className="text-xs font-bold capitalize text-[var(--text-primary)]">
@@ -303,7 +328,7 @@ export const AuditLogsPage: React.FC = () => {
         {
             key: "inspect",
             title: "Inspect",
-            width: 90,
+            width: 85,
             align: "right",
             locked: true,
             render: (row) => (
@@ -313,10 +338,15 @@ export const AuditLogsPage: React.FC = () => {
                         setShowRawJson(false);
                         setSelectedLog(row);
                     }}
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/70 hover:border-[#10B981]/50 hover:bg-[#10B981]/10 hover:text-[#059669] dark:hover:text-[#34D399] px-3 py-1 text-[11px] font-bold transition-all cursor-pointer"
+                    title="Inspect Log & Field Diff"
+                    aria-label="Inspect Log & Field Diff"
+                    className="group/view h-8 w-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[#10B981]/50 hover:bg-[#10B981]/10 text-[var(--text-secondary)] hover:text-[#059669] dark:hover:text-[#34D399] inline-flex items-center justify-center shadow-2xs transition-all duration-150 cursor-pointer active:scale-95"
                 >
-                    <Eye size={12} />
-                    <span>Diff</span>
+                    <Eye
+                        size={14}
+                        strokeWidth={2.2}
+                        className="transition-transform duration-150 group-hover/view:scale-110"
+                    />
                 </button>
             ),
         },
@@ -346,88 +376,87 @@ export const AuditLogsPage: React.FC = () => {
                 }
             />
 
-            {/* Filter Bar Card */}
+            {/* Filter Bar Card using CommonSelect & CommonInput */}
             <div className={`${COMMON_UI.bentoCard} p-4`}>
-                <div className="flex flex-wrap items-center gap-3">
-                    <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--text-secondary)] mr-1">
-                        <Filter size={14} className="text-[#10B981]" />
-                        <span>Filters:</span>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[var(--text-primary)]">
+                        <Filter size={13} className="text-[#10B981]" />
+                        <span>Filter Audit Trail</span>
                     </div>
-
-                    {/* Module Selector */}
-                    <select
-                        value={moduleFilter}
-                        onChange={(e) => setModuleFilter(e.target.value)}
-                        className="h-9 rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/80 px-3.5 text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-[#10B981] cursor-pointer"
-                    >
-                        <option value="">All Modules</option>
-                        {MODULES.map((m) => (
-                            <option key={m} value={m}>
-                                {m}
-                            </option>
-                        ))}
-                    </select>
-
-                    {/* Action Selector */}
-                    <select
-                        value={actionFilter}
-                        onChange={(e) => setActionFilter(e.target.value)}
-                        className="h-9 rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/80 px-3.5 text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-[#10B981] cursor-pointer"
-                    >
-                        <option value="">All Actions</option>
-                        {ACTIONS.map((a) => (
-                            <option key={a} value={a}>
-                                {a}
-                            </option>
-                        ))}
-                    </select>
-
-                    {/* Date Range */}
-                    <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/80 px-3.5 h-9 text-xs">
-                        <Calendar size={13} className="text-[var(--text-muted)]" />
-                        <input
-                            type="date"
-                            value={fromDate}
-                            onChange={(e) => setFromDate(e.target.value)}
-                            title="From Date"
-                            className="bg-transparent text-xs font-medium text-[var(--text-primary)] outline-none cursor-pointer"
-                        />
-                        <span className="text-[var(--text-muted)]">→</span>
-                        <input
-                            type="date"
-                            value={toDate}
-                            onChange={(e) => setToDate(e.target.value)}
-                            title="To Date"
-                            className="bg-transparent text-xs font-medium text-[var(--text-primary)] outline-none cursor-pointer"
-                        />
-                    </div>
-
-                    {/* Active User Filter Chip */}
-                    {userFilter && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#10B981]/15 border border-[#10B981]/30 px-3 py-1.5 text-xs font-bold text-[#059669] dark:text-[#34D399]">
-                            <UserCheck size={13} />
-                            <span>User: {userFilter.name}</span>
-                            <button
-                                type="button"
-                                onClick={() => setUserFilter(null)}
-                                className="ml-0.5 hover:text-rose-500 cursor-pointer"
-                            >
-                                <X size={13} />
-                            </button>
-                        </span>
-                    )}
 
                     {hasActiveFilters && (
                         <button
                             type="button"
                             onClick={resetFilters}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/10 px-3.5 h-9 text-xs font-bold text-rose-500 hover:bg-rose-500/15 transition-colors cursor-pointer ml-auto"
+                            className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/25 bg-rose-500/10 px-3 py-1 text-[11px] font-bold text-rose-500 hover:bg-rose-500/15 transition-colors cursor-pointer"
                         >
-                            <RotateCcw size={12} />
-                            <span>Clear Filters</span>
+                            <RotateCcw size={11} />
+                            <span>Reset Filters</span>
                         </button>
                     )}
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <CommonSelect
+                        size="sm"
+                        variant="pill"
+                        placeholder="All Modules"
+                        options={MODULE_OPTIONS}
+                        value={moduleFilter}
+                        icon={<Layers size={13} />}
+                        onChange={(val) => setModuleFilter(val || "")}
+                    />
+
+                    <CommonSelect
+                        size="sm"
+                        variant="pill"
+                        placeholder="All Actions"
+                        options={ACTION_OPTIONS}
+                        value={actionFilter}
+                        icon={<Activity size={13} />}
+                        onChange={(val) => setActionFilter(val || "")}
+                    />
+
+                    <CommonDateInput
+                        size="sm"
+                        variant="pill"
+                        placeholder="From Date"
+                        value={fromDate}
+                        max={toDate || undefined}
+                        clearable
+                        onChange={(val) => setFromDate(val)}
+                    />
+
+                    <CommonDateInput
+                        size="sm"
+                        variant="pill"
+                        placeholder="To Date"
+                        value={toDate}
+                        min={fromDate || undefined}
+                        clearable
+                        onChange={(val) => setToDate(val)}
+                    />
+                </div>
+
+                {userFilter && (
+                    <div className="mt-3 pt-2.5 border-t border-[var(--border-color)] flex items-center gap-2">
+                        <span className="text-[11px] font-semibold text-[var(--text-muted)]">
+                            Active Actor Filter:
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#10B981]/15 border border-[#10B981]/30 px-3 py-1 text-xs font-bold text-[#059669] dark:text-[#34D399]">
+                            <UserCheck size={13} />
+                            <span>{userFilter.name}</span>
+                            <button
+                                type="button"
+                                onClick={() => setUserFilter(null)}
+                                title="Remove user filter"
+                                className="ml-0.5 hover:text-rose-500 cursor-pointer"
+                            >
+                                <X size={13} />
+                            </button>
+                        </span>
+                    </div>
+                )}
             </div>
 
             {/* Audit Logs Data Grid */}
@@ -435,10 +464,13 @@ export const AuditLogsPage: React.FC = () => {
                 <CommonDataGrid
                     gridId="jsa_audit_logs"
                     columns={columns}
-                    data={logs}
+                    data={filteredLogs}
                     loading={loading}
+                    searchValue={quickSearch}
+                    onSearchChange={setQuickSearch}
+                    searchPlaceholder="Filter loaded events by user, IP, field..."
                     onRefresh={() => fetchLogs(page, limit)}
-                    tableHeight="calc(100vh - 410px)"
+                    tableHeight="calc(100vh - 430px)"
                     pagination={{
                         meta,
                         onPageChange: (newPage) => {
@@ -465,6 +497,7 @@ export const AuditLogsPage: React.FC = () => {
                         : ""
                 }
                 icon={<Activity size={18} />}
+                widthClass="max-w-2xl"
                 footer={
                     <button
                         type="button"
@@ -478,7 +511,7 @@ export const AuditLogsPage: React.FC = () => {
                 {selectedLog && (
                     <div className="flex flex-col gap-5 text-xs">
                         {/* Metadata Grid */}
-                        <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)]/60 p-3.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-subtle)]/60 p-4">
                             <div>
                                 <span className="flex items-center gap-1 text-[10.5px] font-bold uppercase text-[var(--text-muted)]">
                                     <UserCheck size={11} /> Actor
@@ -522,7 +555,7 @@ export const AuditLogsPage: React.FC = () => {
                             </div>
 
                             {selectedLog.userAgent && (
-                                <div className="col-span-2 pt-2 border-t border-[var(--border-color)]">
+                                <div className="sm:col-span-2 pt-2.5 border-t border-[var(--border-color)]">
                                     <span className="flex items-center gap-1 text-[10.5px] font-bold uppercase text-[var(--text-muted)]">
                                         <Monitor size={11} /> User Agent
                                     </span>
@@ -534,11 +567,11 @@ export const AuditLogsPage: React.FC = () => {
                         </div>
 
                         {selectedLog.description && (
-                            <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] px-3.5 py-2.5">
+                            <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] px-4 py-3">
                                 <span className="text-[10.5px] font-bold uppercase text-[var(--text-muted)]">
                                     Description
                                 </span>
-                                <p className="mt-0.5 font-medium text-[var(--text-primary)] m-0">
+                                <p className="mt-1 font-medium text-[var(--text-primary)] m-0">
                                     {selectedLog.description}
                                 </p>
                             </div>
@@ -554,14 +587,14 @@ export const AuditLogsPage: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => setShowRawJson((s) => !s)}
-                                className="text-[11px] font-bold text-[#059669] dark:text-[#34D399] hover:underline cursor-pointer"
+                                className="rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)] hover:border-[#10B981]/50 px-3 py-1 text-[11px] font-bold text-[#059669] dark:text-[#34D399] transition-colors cursor-pointer"
                             >
                                 {showRawJson ? "View Field Table" : "View Raw JSON"}
                             </button>
                         </div>
 
                         {showRawJson ? (
-                            <pre className="max-h-80 overflow-auto rounded-2xl border border-[var(--border-color)] bg-neutral-950 p-3.5 font-mono text-[11px] text-emerald-300">
+                            <pre className="max-h-80 overflow-auto rounded-2xl border border-[var(--border-color)] bg-neutral-950 p-4 font-mono text-[11px] text-emerald-300">
                                 {JSON.stringify(
                                     {
                                         oldValues: selectedLog.oldValues,
@@ -573,17 +606,17 @@ export const AuditLogsPage: React.FC = () => {
                                 )}
                             </pre>
                         ) : diffKeys.length === 0 ? (
-                            <p className="rounded-xl border border-dashed border-[var(--border-color)] py-6 text-center text-[var(--text-muted)] m-0">
+                            <p className="rounded-2xl border border-dashed border-[var(--border-color)] py-8 text-center text-[var(--text-muted)] m-0">
                                 No field-level payload recorded for this event.
                             </p>
                         ) : (
                             <div className="overflow-hidden rounded-2xl border border-[var(--border-color)]">
                                 <table className="w-full border-collapse text-left text-[11.5px]">
                                     <thead>
-                                        <tr className="bg-[var(--bg-subtle)] border-b border-[var(--border-color)] text-[10.5px] uppercase text-[var(--text-muted)]">
-                                            <th className="px-3 py-2 font-bold">Field</th>
-                                            <th className="px-3 py-2 font-bold">Before</th>
-                                            <th className="px-3 py-2 font-bold">After</th>
+                                        <tr className="bg-[var(--grid-header)] border-b border-[var(--border-color)] text-[10.5px] uppercase text-[#065F46] dark:text-[#A7F3D0]">
+                                            <th className="px-3.5 py-2.5 font-bold">Field</th>
+                                            <th className="px-3.5 py-2.5 font-bold">Before</th>
+                                            <th className="px-3.5 py-2.5 font-bold">After</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-[var(--border-color)]">
@@ -596,13 +629,13 @@ export const AuditLogsPage: React.FC = () => {
                                                     key={key}
                                                     className={isChanged ? "bg-amber-500/8" : "bg-[var(--bg-card)]"}
                                                 >
-                                                    <td className="px-3 py-2 font-mono font-bold text-[var(--text-primary)]">
+                                                    <td className="px-3.5 py-2.5 font-mono font-bold text-[var(--text-primary)]">
                                                         {key}
                                                     </td>
-                                                    <td className="px-3 py-2 font-mono text-rose-500 break-all">
+                                                    <td className="px-3.5 py-2.5 font-mono text-rose-500 break-all">
                                                         {selectedLog.oldValues ? renderValue(oldVal) : "—"}
                                                     </td>
-                                                    <td className="px-3 py-2 font-mono text-[#059669] dark:text-[#34D399] break-all">
+                                                    <td className="px-3.5 py-2.5 font-mono text-[#059669] dark:text-[#34D399] break-all">
                                                         <span className="inline-flex items-center gap-1">
                                                             {selectedLog.oldValues && selectedLog.newValues && (
                                                                 <ArrowRight size={10} className="shrink-0 opacity-60" />

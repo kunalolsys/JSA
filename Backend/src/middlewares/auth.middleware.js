@@ -8,17 +8,25 @@ export function resolveEffectivePermissions(user) {
   if (roleName === "super admin" || roleName === "superadmin") {
     return ["*"];
   }
+
+  const granted = Array.isArray(user.grantedPermissions)
+    ? user.grantedPermissions.filter(Boolean)
+    : [];
+  const revoked = Array.isArray(user.revokedPermissions)
+    ? user.revokedPermissions.filter(Boolean)
+    : [];
+
+  // Agar user-wise permissions assign ki gayi hain, toh SIRF wahi chalengi (Role override)
+  if (granted.length > 0 || revoked.length > 0) {
+    const revokedSet = new Set(revoked);
+    return Array.from(new Set(granted.filter((p) => !revokedSet.has(p))));
+  }
+
+  // Warna default Role ki permissions inherit hongi
   const rolePerms = (user.role.permissions || []).map((p) =>
     typeof p === "object" ? p.name : String(p),
   );
-  const granted = Array.isArray(user.grantedPermissions) ? user.grantedPermissions : [];
-  const revokedSet = new Set(Array.isArray(user.revokedPermissions) ? user.revokedPermissions : []);
-
-  const merged = new Set([...rolePerms, ...granted]);
-  for (const r of revokedSet) {
-    merged.delete(r);
-  }
-  return Array.from(merged);
+  return Array.from(new Set(rolePerms));
 }
 
 export async function authenticate(req, res, next) {

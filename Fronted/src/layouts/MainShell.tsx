@@ -213,18 +213,19 @@ export const MainShell: React.FC = () => {
               ))}
             </nav>
 
-            <div className="mt-4 pt-3 border-t border-[var(--border-color)] rounded-2xl bg-[var(--bg-subtle)]/80 p-3">
-              <div className="flex items-center justify-between text-[11px] font-bold">
-                <span className="text-[#059669] dark:text-[#34D399]">AI Sync Engine</span>
-                <span className="inline-flex items-center gap-1.5 text-[#10B981]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-ping" />
-                  Live
-                </span>
-              </div>
-              <p className="text-[11px] text-[var(--text-muted)] mt-1 m-0">
-                99.8% records reconciled automatically
-              </p>
-            </div>
+           <div className="mt-auto pt-3 border-t border-[var(--border-color)]">
+  <button
+    type="button"
+    onClick={async () => {
+      await logout();
+      navigate("/login");
+    }}
+    className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+  >
+    <LogOut size={16} className="text-[var(--text-muted)] shrink-0" />
+    <span>Logout</span>
+  </button>
+</div>
           </div>
         </aside>
       )}

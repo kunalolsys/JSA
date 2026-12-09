@@ -14,6 +14,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  X,
 } from "lucide-react";
 import { COMMON_UI } from "@/theme/tokens";
 
@@ -417,21 +418,52 @@ export function CommonDataGrid<T extends Record<string, any>>({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           {onSearchChange && (
-            <div className="relative w-72">
-              <Search
-                size={15}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-              />
+            <div
+              role="search"
+              className="group flex items-center gap-2 w-full sm:w-80 h-10 rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] px-1.5 shadow-2xs hover:border-[#10B981]/50 focus-within:border-[#10B981] focus-within:ring-2 focus-within:ring-[#10B981]/15 transition-all"
+            >
+              <div className="h-7 w-7 rounded-xl bg-[var(--bg-subtle)] group-focus-within:bg-[#10B981] text-[var(--text-muted)] group-focus-within:text-white flex items-center justify-center shrink-0 transition-colors">
+                <Search size={13} />
+              </div>
+
               <input
                 type="text"
+                inputMode="search"
+                role="searchbox"
+                name={`dt_filter_${Math.random().toString(36).slice(2, 8)}`}
                 value={searchValue}
-                onChange={(e) => onSearchChange(e.target.value)}
+                onChange={(e) => {
+                  if (document.activeElement !== e.currentTarget) return;
+                  onSearchChange(e.target.value);
+                }}
                 placeholder={searchPlaceholder}
-                className="w-full rounded-full border border-[var(--border-color)] bg-[var(--bg-subtle)]/80 focus:bg-[var(--bg-card)] pl-9 pr-4 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[#10B981] focus:ring-2 focus:ring-[#10B981]/15 transition-all"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
+                readOnly
+                onPointerDown={(e) => e.currentTarget.removeAttribute("readOnly")}
+                onFocus={(e) => e.currentTarget.removeAttribute("readOnly")}
+                onBlur={(e) => e.currentTarget.setAttribute("readOnly", "true")}
+                className="w-full bg-transparent text-xs font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
               />
+
+              {searchValue && (
+                <button
+                  type="button"
+                  onClick={() => onSearchChange("")}
+                  title="Clear search"
+                  className="shrink-0 rounded-xl bg-[var(--bg-subtle)] hover:bg-rose-500/15 hover:text-rose-500 px-2 py-1 text-[10.5px] font-bold text-[var(--text-secondary)] transition-colors cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
             </div>
           )}
-
           <AnimatePresence>
             {selectedIds.length > 0 && (
               <motion.div

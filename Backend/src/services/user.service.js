@@ -1,4 +1,5 @@
 import User from "../models/User.model.js";
+import Role from "../models/Role.model.js";
 import { hashPassword } from "../utils/password.js";
 import { getPagination, getMeta } from "../utils/pagination.js";
 import { escapeRegex } from "../utils/sanitize.js";
@@ -7,17 +8,35 @@ import { writeAudit } from "../utils/auditLogger.js";
 import { softDelete, restore } from "../utils/softDelete.js";
 import { notify } from "../utils/notification.service.js";
 
+const isSuperAdminRole = (role) =>
+  /^super\s*admin$/i.test(String(role?.name || ""));
+
+async function getSuperAdminRoleIds() {
+  return Role.find({ name: /^super\s*admin$/i }).distinct("_id");
+}
+
 export async function createUser(data, req) {
   if (data.password !== data.confirmPassword)
     throw new ApiError(400, "Password and confirmPassword do not match");
+
+  const targetRole = await Role.findById(data.role).lean();
+  if (!targetRole || isSuperAdminRole(targetRole)) {
+    throw new ApiError(403, "Cannot assign Super Admin role");
+  }
+
   const { confirmPassword, password, ...rest } = data;
   const user = await User.create({
     ...rest,
-    grantedPermissions: Array.isArray(rest.grantedPermissions) ? rest.grantedPermissions : [],
-    revokedPermissions: Array.isArray(rest.revokedPermissions) ? rest.revokedPermissions : [],
+    grantedPermissions: Array.isArray(rest.grantedPermissions)
+      ? rest.grantedPermissions
+      : [],
+    revokedPermissions: Array.isArray(rest.revokedPermissions)
+      ? rest.revokedPermissions
+      : [],
     password: await hashPassword(password),
     createdBy: req.user._id,
   });
+
   await writeAudit({
     req,
     module: "users",
@@ -26,18 +45,26 @@ export async function createUser(data, req) {
     action: "CREATE",
     newValues: { fullName: user.fullName, email: user.email, role: user.role },
   });
+
   await notify({
     event: "USER_CREATED",
     subject: "JSA CRM account created",
     message: `Account created for ${user.fullName} (${user.email})`,
     emailTo: [user.email],
   }).catch(() => {});
+
   return User.findById(user._id).populate("role").select("-password");
 }
 
 export async function listUsers(query) {
   const { page, limit, skip } = getPagination(query);
-  const filter = { isDeleted: false };
+  const superAdminRoleIds = await getSuperAdminRoleIds();
+
+  const filter = {
+    isDeleted: false,
+    ...(superAdminRoleIds.length ? { role: { $nin: superAdminRoleIds } } : {}),
+  };
+
   if (query.search) {
     const re = new RegExp(escapeRegex(query.search), "i");
     filter.$or = [
@@ -47,6 +74,7 @@ export async function listUsers(query) {
       { sources: re },
     ];
   }
+
   const [data, total] = await Promise.all([
     User.find(filter)
       .select("-password")
@@ -61,6 +89,7 @@ export async function listUsers(query) {
       .lean(),
     User.countDocuments(filter),
   ]);
+
   return { data, meta: getMeta(page, limit, total) };
 }
 
@@ -72,17 +101,29 @@ export async function getUser(id) {
       select: "name permissions",
       populate: { path: "permissions", select: "name" },
     });
-  if (!u) throw new ApiError(404, "Sales agent not found");
+  if (!u || isSuperAdminRole(u.role))
+    throw new ApiError(404, "Sales agent not found");
   return u;
 }
 
 export async function updateUser(id, data, req) {
   if (data.password && data.password !== data.confirmPassword)
     throw new ApiError(400, "Password confirmation mismatch");
+
   const old = await User.findOne({ _id: id, isDeleted: false })
     .select("-password")
+    .populate("role", "name")
     .lean();
-  if (!old) throw new ApiError(404, "Sales agent not found");
+  if (!old || isSuperAdminRole(old.role))
+    throw new ApiError(404, "Sales agent not found");
+
+  if (data.role) {
+    const nextRole = await Role.findById(data.role).lean();
+    if (!nextRole || isSuperAdminRole(nextRole)) {
+      throw new ApiError(403, "Cannot assign Super Admin role");
+    }
+  }
+
   const patch = { ...data, updatedBy: req.user._id };
   delete patch.confirmPassword;
   if (patch.password) {
@@ -91,10 +132,14 @@ export async function updateUser(id, data, req) {
     delete patch.password;
   }
   if (data.grantedPermissions !== undefined) {
-    patch.grantedPermissions = Array.isArray(data.grantedPermissions) ? data.grantedPermissions : [];
+    patch.grantedPermissions = Array.isArray(data.grantedPermissions)
+      ? data.grantedPermissions
+      : [];
   }
   if (data.revokedPermissions !== undefined) {
-    patch.revokedPermissions = Array.isArray(data.revokedPermissions) ? data.revokedPermissions : [];
+    patch.revokedPermissions = Array.isArray(data.revokedPermissions)
+      ? data.revokedPermissions
+      : [];
   }
 
   const updated = await User.findByIdAndUpdate(
@@ -108,6 +153,7 @@ export async function updateUser(id, data, req) {
       select: "name permissions",
       populate: { path: "permissions", select: "name" },
     });
+
   await writeAudit({
     req,
     module: "users",
@@ -117,10 +163,17 @@ export async function updateUser(id, data, req) {
     oldValues: old,
     newValues: updated.toObject(),
   });
+
   return updated;
 }
 
 export async function deleteUser(id, req) {
+  const existing = await User.findOne({ _id: id, isDeleted: false })
+    .populate("role", "name")
+    .lean();
+  if (!existing || isSuperAdminRole(existing.role))
+    throw new ApiError(404, "Sales agent not found");
+
   const doc = await softDelete(
     User,
     id,
@@ -128,6 +181,7 @@ export async function deleteUser(id, req) {
     req.body?.deletionReason,
   );
   if (!doc) throw new ApiError(404, "Sales agent not found");
+
   await writeAudit({
     req,
     module: "users",
@@ -136,6 +190,7 @@ export async function deleteUser(id, req) {
     action: "DELETE",
     description: req.body?.deletionReason || "Soft deleted",
   });
+
   return doc;
 }
 

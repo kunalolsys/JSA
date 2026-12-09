@@ -34,13 +34,13 @@ export const LeadListPage: React.FC = () => {
       setLeads(
         query
           ? MOCK_LEADS.filter(
-              (l) =>
-                l.businessOwnerName.toLowerCase().includes(query) ||
-                l.email.toLowerCase().includes(query) ||
-                l.whatsappNumber.toLowerCase().includes(query) ||
-                l.companyName.toLowerCase().includes(query) ||
-                l.code.toLowerCase().includes(query)
-            )
+            (l) =>
+              l.businessOwnerName.toLowerCase().includes(query) ||
+              l.email.toLowerCase().includes(query) ||
+              l.whatsappNumber.toLowerCase().includes(query) ||
+              l.companyName.toLowerCase().includes(query) ||
+              l.code.toLowerCase().includes(query)
+          )
           : MOCK_LEADS
       );
     } finally {
@@ -149,9 +149,14 @@ export const LeadListPage: React.FC = () => {
           type="button"
           onClick={() => setSelectedLead(row)}
           title="Quick View Account"
-          className="p-1.5 rounded-xl hover:bg-emerald-500/15 text-[var(--text-secondary)] hover:text-[#10B981] cursor-pointer transition-colors"
+          aria-label="Quick View Account"
+          className="group/view h-8 w-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[#10B981]/50 hover:bg-[#10B981]/10 text-[var(--text-secondary)] hover:text-[#059669] dark:hover:text-[#34D399] inline-flex items-center justify-center shadow-2xs transition-all duration-150 cursor-pointer active:scale-95"
         >
-          <Eye size={16} />
+          <Eye
+            size={14}
+            strokeWidth={2.2}
+            className="transition-transform duration-150 group-hover/view:scale-110"
+          />
         </button>
       ),
     },

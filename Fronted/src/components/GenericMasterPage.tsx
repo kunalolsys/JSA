@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, SquarePen, Trash, Trash2 } from "lucide-react";
 import api from "@/lib/api";
 import { useToast } from "@/context/ToastContext";
 import { PageHeader } from "@/components/PageHeader";
@@ -11,6 +11,7 @@ import {
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { COMMON_UI } from "@/theme/tokens";
+import { CommonInput } from "./CommonInput";
 
 interface GenericMasterPageProps {
   gridId: string;
@@ -212,22 +213,33 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
       align: "right",
       locked: true,
       render: (row) => (
-        <div className="inline-flex items-center justify-end gap-1">
+        <div className="inline-flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={() => openEdit(row)}
             title={`Edit ${fieldLabel}`}
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[#10B981] cursor-pointer"
+            aria-label={`Edit ${fieldLabel}`}
+            className="group/edit h-8 w-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[#10B981]/50 hover:bg-[#10B981]/10 text-[var(--text-secondary)] hover:text-[#059669] dark:hover:text-[#34D399] inline-flex items-center justify-center shadow-2xs transition-all duration-150 cursor-pointer active:scale-95"
           >
-            <Pencil size={14} />
+            <SquarePen
+              size={14}
+              strokeWidth={2.2}
+              className="transition-transform duration-150 group-hover/edit:scale-110"
+            />
           </button>
+
           <button
             type="button"
             onClick={() => setDeleteTarget(row)}
             title={`Delete ${fieldLabel}`}
-            className="p-1.5 rounded-lg hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500 cursor-pointer"
+            aria-label={`Delete ${fieldLabel}`}
+            className="group/del h-8 w-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-rose-500/40 hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500 inline-flex items-center justify-center shadow-2xs transition-all duration-150 cursor-pointer active:scale-95"
           >
-            <Trash2 size={14} />
+            <Trash
+              size={14}
+              strokeWidth={2.2}
+              className="transition-transform duration-150 group-hover/del:scale-110"
+            />
           </button>
         </div>
       ),
@@ -300,25 +312,18 @@ export const GenericMasterPage: React.FC<GenericMasterPageProps> = ({
         }
       >
         <form onSubmit={handleSave} className="flex flex-col gap-4">
-          <div>
-            <label className="block text-xs font-bold mb-1.5">{fieldLabel} *</label>
-            <input
-              type="text"
-              value={inputValue}
-              onChange={(e) => {
-                setInputValue(e.target.value);
-                setErrorMsg("");
-              }}
-              placeholder={placeholder}
-              className={`${COMMON_UI.inputBase} ${errorMsg ? "!border-rose-500 focus:!ring-rose-500/20" : ""
-                }`}
-            />
-            {errorMsg && (
-              <p className="text-[11.5px] font-medium text-rose-500 mt-1 m-0">
-                {errorMsg}
-              </p>
-            )}
-          </div>
+          <CommonInput
+            label={fieldLabel}
+            required
+            placeholder={placeholder}
+            value={inputValue}
+            clearable
+            error={errorMsg}
+            onChange={(e) => {
+              setInputValue(e.target.value);
+              if (errorMsg) setErrorMsg("");
+            }}
+          />
         </form>
       </SlideOverDrawer>
 
