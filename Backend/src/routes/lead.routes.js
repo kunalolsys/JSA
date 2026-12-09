@@ -18,7 +18,7 @@ r.post(
 );
 r.get("/", checkPermission("lead-list"), asyncHandler(c.list));
 r.post("/", checkPermission("lead-create"), asyncHandler(c.create));
-r.put("/:id", checkPermission("lead-edit"), asyncHandler(c.update));
+r.put("/:id", checkPermission("lead-update"), asyncHandler(c.update));
 r.delete("/:id", checkPermission("lead-delete"), asyncHandler(c.remove));
 r.patch(
   "/:id/restore",

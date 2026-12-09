@@ -30,6 +30,15 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const normalizePermKey = (perm: string) => {
+  const s = String(perm || "").trim().toLowerCase();
+  const lastDash = s.lastIndexOf("-");
+  if (lastDash === -1) return s;
+  const mod = s.slice(0, lastDash);
+  const act = s.slice(lastDash + 1);
+  return `${mod}-${act === "edit" ? "update" : act}`;
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [accessToken, setAccessToken] = useState<string | null>(() =>
     localStorage.getItem("jsa_access_token")
@@ -115,26 +124,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const roleName = String(user.role?.name || "").toLowerCase();
     if (roleName === "super admin" || roleName === "superadmin") return true;
 
+    const target = normalizePermKey(perm);
+
     if (Array.isArray(user.effectivePermissions)) {
       return (
         user.effectivePermissions.includes("*") ||
-        user.effectivePermissions.includes(perm)
+        user.effectivePermissions.map(normalizePermKey).includes(target)
       );
     }
 
-    const granted = (user.grantedPermissions || []).filter(Boolean);
-    const revoked = (user.revokedPermissions || []).filter(Boolean);
+    const granted = (user.grantedPermissions || []).map(normalizePermKey).filter(Boolean);
+    const revoked = (user.revokedPermissions || []).map(normalizePermKey).filter(Boolean);
 
-    // User-wise override active hai toh SIRF user ki grantedPermissions check karein
     if (granted.length > 0 || revoked.length > 0) {
-      return granted.includes(perm) && !revoked.includes(perm);
+      return granted.includes(target) && !revoked.includes(target);
     }
 
     const rolePerms = (user.role?.permissions || []).map((p) =>
-      typeof p === "object" ? p.name : String(p)
+      normalizePermKey(typeof p === "object" ? p.name : String(p))
     );
-    return rolePerms.includes(perm);
+    return rolePerms.includes(target);
   };
+
   return (
     <AuthContext.Provider
       value={{

@@ -1,7 +1,7 @@
 import Role from "../models/Role.model.js";
 import Permission from "../models/Permission.model.js";
 import User from "../models/User.model.js";
-import { PERMISSIONS } from "../constants/permissions.js";
+import { VALID_PERMISSION_MAP } from "../constants/permissions.js";
 import { hashPassword } from "../utils/password.js";
 import { env } from "../config/env.js";
 import logger from "../utils/logger.js";
@@ -17,16 +17,55 @@ const SYSTEM_ROLES = [
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export async function seedSystemRoles() {
-  await Permission.bulkWrite(
-    PERMISSIONS.map((name) => ({
-      updateOne: {
-        filter: { name },
-        update: { $setOnInsert: { name, isDeleted: false } },
-        upsert: true,
-      },
-    })),
+export async function syncCanonicalPermissions() {
+  // Soft-delete any legacy/typo permissions not in canonical registry
+  await Permission.updateMany(
+    { name: { $nin: Array.from(VALID_PERMISSION_MAP.keys()) }, isDeleted: false },
+    { $set: { isDeleted: true } },
   );
+
+  // Backfill module & action fields on existing active permissions if missing
+  const existingActive = await Permission.find({ isDeleted: false });
+  for (const doc of existingActive) {
+    const entry = VALID_PERMISSION_MAP.get(doc.name);
+    if (entry && (!doc.module || !doc.action)) {
+      doc.module = entry.module;
+      doc.action = entry.action;
+      if (!doc.description) {
+        doc.description = `${entry.moduleLabel} (${entry.action})`;
+      }
+      await doc.save();
+    }
+  }
+
+  // Only seed default permissions on fresh database (when 0 active permissions exist)
+  if (existingActive.length === 0) {
+    const ops = [];
+    for (const entry of VALID_PERMISSION_MAP.values()) {
+      ops.push({
+        updateOne: {
+          filter: { module: entry.module, action: entry.action },
+          update: {
+            $set: {
+              name: entry.name,
+              module: entry.module,
+              action: entry.action,
+              description: `${entry.moduleLabel} (${entry.action})`,
+              isDeleted: false,
+            },
+          },
+          upsert: true,
+        },
+      });
+    }
+    if (ops.length > 0) {
+      await Permission.bulkWrite(ops);
+    }
+  }
+}
+
+export async function seedSystemRoles() {
+  await syncCanonicalPermissions();
 
   const allPerms = await Permission.find({ isDeleted: false }).select("_id").lean();
 
@@ -44,6 +83,9 @@ export async function seedSystemRoles() {
         isDeleted: false,
       });
       logger.info(`[Seeder] Created missing system role: "${roleName}"`);
+    } else if (roleName.toLowerCase() === "super admin") {
+      exists.permissions = allPerms.map((p) => p._id);
+      await exists.save();
     }
   }
 

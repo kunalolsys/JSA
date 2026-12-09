@@ -9,11 +9,11 @@ r.get("/dropdown", checkPermission("category-list"), asyncHandler(c.dropdown));
 r.get("/", checkPermission("category-list"), asyncHandler(c.list));
 r.post("/", checkPermission("category-create"), asyncHandler(c.create));
 r.get("/:id", checkPermission("category-list"), asyncHandler(c.get));
-r.put("/:id", checkPermission("category-edit"), asyncHandler(c.update));
+r.put("/:id", checkPermission("category-update"), asyncHandler(c.update));
 r.delete("/:id", checkPermission("category-delete"), asyncHandler(c.remove));
 r.patch(
   "/:id/restore",
-  checkPermission("category-edit"),
+  checkPermission("category-update"),
   asyncHandler(c.restore),
 );
 export default r;

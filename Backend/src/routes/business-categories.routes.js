@@ -19,7 +19,7 @@ r.post(
 r.get("/:id", checkPermission("business-category-list"), asyncHandler(c.get));
 r.put(
   "/:id",
-  checkPermission("business-category-edit"),
+  checkPermission("business-category-update"),
   asyncHandler(c.update),
 );
 r.delete(
@@ -29,7 +29,7 @@ r.delete(
 );
 r.patch(
   "/:id/restore",
-  checkPermission("business-category-edit"),
+  checkPermission("business-category-update"),
   asyncHandler(c.restore),
 );
 export default r;

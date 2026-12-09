@@ -1,6 +1,6 @@
 import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { FolderKanban, KeyRound, Tags } from "lucide-react";
+import { FolderKanban, Tags } from "lucide-react";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { ToastProvider } from "@/context/ToastContext";
 import { AuthProvider } from "@/context/AuthContext";
@@ -19,12 +19,12 @@ import { DuePaymentsPage } from "@/pages/DuePaymentsPage";
 import { SalesAgentListPage } from "@/pages/SalesAgentListPage";
 import { AddSalesAgentPage } from "@/pages/AddSalesAgentPage";
 import { RolesPage } from "@/pages/RolesPage";
+import { PermissionsPage } from "@/pages/PermissionsPage";
 import { GenericMasterPage } from "@/components/GenericMasterPage";
 import { AuditLogsPage } from "@/pages/AuditLogsPage";
 import {
   MOCK_BUSINESS_CATEGORIES,
   MOCK_CATEGORIES,
-  MOCK_PERMISSIONS,
   MOCK_TAGS,
 } from "@/lib/mockData";
 
@@ -122,18 +122,7 @@ export function App() {
                     path="/settings/permissions"
                     element={
                       <PermissionGuard permission="permission-list">
-                        <GenericMasterPage
-                          gridId="jsa_permissions"
-                          eyebrow="RBAC Master"
-                          title="Permission Management"
-                          description="Define granular access permission keys"
-                          endpoint="/permissions"
-                          fieldKey="name"
-                          fieldLabel="Permission Name"
-                          placeholder="e.g. campaign-list"
-                          icon={<KeyRound size={18} />}
-                          fallbackData={MOCK_PERMISSIONS}
-                        />
+                        <PermissionsPage />
                       </PermissionGuard>
                     }
                   />

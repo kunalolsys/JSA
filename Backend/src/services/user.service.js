@@ -7,6 +7,7 @@ import ApiError from "../utils/ApiError.js";
 import { writeAudit } from "../utils/auditLogger.js";
 import { softDelete, restore } from "../utils/softDelete.js";
 import { notify } from "../utils/notification.service.js";
+import { validatePermissionList } from "../constants/permissions.js";
 
 const isSuperAdminRole = (role) =>
   /^super\s*admin$/i.test(String(role?.name || ""));
@@ -24,15 +25,14 @@ export async function createUser(data, req) {
     throw new ApiError(403, "Cannot assign Super Admin role");
   }
 
+  const validGranted = validatePermissionList(data.grantedPermissions || []);
+  const validRevoked = validatePermissionList(data.revokedPermissions || []);
+
   const { confirmPassword, password, ...rest } = data;
   const user = await User.create({
     ...rest,
-    grantedPermissions: Array.isArray(rest.grantedPermissions)
-      ? rest.grantedPermissions
-      : [],
-    revokedPermissions: Array.isArray(rest.revokedPermissions)
-      ? rest.revokedPermissions
-      : [],
+    grantedPermissions: validGranted,
+    revokedPermissions: validRevoked,
     password: await hashPassword(password),
     createdBy: req.user._id,
   });
@@ -81,7 +81,7 @@ export async function listUsers(query) {
       .populate({
         path: "role",
         select: "name permissions",
-        populate: { path: "permissions", select: "name" },
+        populate: { path: "permissions", select: "name module action" },
       })
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -99,7 +99,7 @@ export async function getUser(id) {
     .populate({
       path: "role",
       select: "name permissions",
-      populate: { path: "permissions", select: "name" },
+      populate: { path: "permissions", select: "name module action" },
     });
   if (!u || isSuperAdminRole(u.role))
     throw new ApiError(404, "Sales agent not found");
@@ -132,14 +132,10 @@ export async function updateUser(id, data, req) {
     delete patch.password;
   }
   if (data.grantedPermissions !== undefined) {
-    patch.grantedPermissions = Array.isArray(data.grantedPermissions)
-      ? data.grantedPermissions
-      : [];
+    patch.grantedPermissions = validatePermissionList(data.grantedPermissions);
   }
   if (data.revokedPermissions !== undefined) {
-    patch.revokedPermissions = Array.isArray(data.revokedPermissions)
-      ? data.revokedPermissions
-      : [];
+    patch.revokedPermissions = validatePermissionList(data.revokedPermissions);
   }
 
   const updated = await User.findByIdAndUpdate(
@@ -151,7 +147,7 @@ export async function updateUser(id, data, req) {
     .populate({
       path: "role",
       select: "name permissions",
-      populate: { path: "permissions", select: "name" },
+      populate: { path: "permissions", select: "name module action" },
     });
 
   await writeAudit({

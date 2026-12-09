@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { CheckSquare, Pencil, Plus, Shield, ShieldCheck, SquarePen, Trash2 } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Search, Shield, ShieldCheck, SquarePen, Trash } from "lucide-react";
 import api from "@/lib/api";
 import { roleService } from "@/services/role.service";
 import { useToast } from "@/context/ToastContext";
@@ -12,26 +12,49 @@ import {
 import { SlideOverDrawer } from "@/components/SlideOverDrawer";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PermissionGuard } from "@/components/PermissionGuard";
-import { COMMON_UI } from "@/theme/tokens";
 import { CommonInput } from "@/components/CommonInput";
+import { COMMON_UI } from "@/theme/tokens";
 
-const ACTION_COLUMNS = [
-  { key: "view", label: "View" },
-  { key: "list", label: "List" },
-  { key: "create", label: "Create" },
-  { key: "edit", label: "Edit" },
-  { key: "delete", label: "Delete" },
-  { key: "restore", label: "Restore" },
-  { key: "import", label: "Import" },
-  { key: "export", label: "Export" },
-];
+const ACTION_LABELS: Record<string, string> = {
+  view: "View",
+  list: "List",
+  create: "Create",
+  update: "Update",
+  delete: "Delete",
+  restore: "Restore",
+  import: "Import",
+  export: "Export",
+};
+
+const ModuleAllCheckbox: React.FC<{
+  checked: boolean;
+  indeterminate: boolean;
+  onChange: () => void;
+}> = ({ checked, indeterminate, onChange }) => {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.indeterminate = indeterminate;
+    }
+  }, [indeterminate]);
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      className="accent-[#10B981] w-3.5 h-3.5 rounded border-[var(--border-color)] cursor-pointer shrink-0"
+    />
+  );
+};
 
 export const RolesPage: React.FC = () => {
   const toast = useToast();
 
   const [roles, setRoles] = useState<any[]>([]);
   const [modules, setModules] = useState<any[]>([]);
-  const [permIdByName, setPermIdByName] = useState<Record<string, string>>({});
+  const [permIdByKey, setPermIdByKey] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
@@ -41,6 +64,7 @@ export const RolesPage: React.FC = () => {
   const [roleName, setRoleName] = useState("");
   const [selectedPerms, setSelectedPerms] = useState<string[]>([]);
   const [nameError, setNameError] = useState("");
+  const [moduleSearch, setModuleSearch] = useState("");
 
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -88,9 +112,10 @@ export const RolesPage: React.FC = () => {
       setModules(mods);
       const map: Record<string, string> = {};
       perms.forEach((p: any) => {
-        map[p.name] = p._id;
+        const key = p.module && p.action ? `${p.module}:${p.action}` : p.name;
+        map[key] = p._id;
       });
-      setPermIdByName(map);
+      setPermIdByKey(map);
     } catch {
       setModules([]);
     }
@@ -113,6 +138,7 @@ export const RolesPage: React.FC = () => {
     setRoleName("");
     setSelectedPerms([]);
     setNameError("");
+    setModuleSearch("");
     setDrawerOpen(true);
   };
 
@@ -123,6 +149,7 @@ export const RolesPage: React.FC = () => {
       (r.permissions || []).map((p: any) => (typeof p === "object" ? p._id : String(p)))
     );
     setNameError("");
+    setModuleSearch("");
     setDrawerOpen(true);
   };
 
@@ -135,9 +162,10 @@ export const RolesPage: React.FC = () => {
 
   const toggleModuleRow = (mod: any) => {
     const rowIds = mod.actions
-      .map((act: string) => permIdByName[`${mod.key}-${act}`])
+      .map((act: string) => permIdByKey[`${mod.key}:${act}`])
       .filter(Boolean);
-    const allChecked = rowIds.length > 0 && rowIds.every((id: string) => selectedPerms.includes(id));
+    const allChecked =
+      rowIds.length > 0 && rowIds.every((id: string) => selectedPerms.includes(id));
     if (allChecked) {
       setSelectedPerms((prev) => prev.filter((id) => !rowIds.includes(id)));
     } else {
@@ -161,7 +189,7 @@ export const RolesPage: React.FC = () => {
 
       if (editingRole) {
         await roleService.update(editingRole._id, payload);
-        toast.success("Role matrix updated successfully!");
+        toast.success("Role updated successfully!");
       } else {
         await roleService.create(payload);
         toast.success("Role created successfully!");
@@ -198,7 +226,17 @@ export const RolesPage: React.FC = () => {
     }
   };
 
-  const allPermIds = Object.values(permIdByName);
+  const allPermIds = Object.values(permIdByKey);
+
+  const filteredModules = useMemo(() => {
+    const q = moduleSearch.trim().toLowerCase();
+    if (!q) return modules;
+    return modules.filter(
+      (m: any) =>
+        m.label.toLowerCase().includes(q) ||
+        m.actions.some((act: string) => act.toLowerCase().includes(q))
+    );
+  }, [modules, moduleSearch]);
 
   const columns: GridColumn[] = [
     {
@@ -257,16 +295,13 @@ export const RolesPage: React.FC = () => {
       align: "right",
       locked: true,
       render: (r) => (
-        // Top import mein SquarePen aur Trash add kar lein:
-        // import { Plus, Search, ShieldCheck, SquarePen, Trash } from "lucide-react";
-
         <div className="inline-flex items-center justify-end gap-1.5">
-          <PermissionGuard permission="role-edit" fallback={null}>
+          <PermissionGuard permission="role-update" fallback={null}>
             <button
               type="button"
               onClick={() => openEdit(r)}
-              title="Edit Role Matrix"
-              aria-label="Edit Role Matrix"
+              title="Edit Role"
+              aria-label="Edit Role"
               className="group/edit h-8 w-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-[#10B981]/50 hover:bg-[#10B981]/10 text-[var(--text-secondary)] hover:text-[#059669] dark:hover:text-[#34D399] inline-flex items-center justify-center shadow-2xs transition-all duration-150 cursor-pointer active:scale-95"
             >
               <SquarePen
@@ -276,7 +311,6 @@ export const RolesPage: React.FC = () => {
               />
             </button>
           </PermissionGuard>
-
           <PermissionGuard permission="role-delete" fallback={null}>
             <button
               type="button"
@@ -285,7 +319,7 @@ export const RolesPage: React.FC = () => {
               aria-label="Delete Role"
               className="group/del h-8 w-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-rose-500/40 hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500 inline-flex items-center justify-center shadow-2xs transition-all duration-150 cursor-pointer active:scale-95"
             >
-              <Trash2
+              <Trash
                 size={14}
                 strokeWidth={2.2}
                 className="transition-transform duration-150 group-hover/del:scale-110"
@@ -301,8 +335,8 @@ export const RolesPage: React.FC = () => {
     <div>
       <PageHeader
         eyebrow="Access Control"
-        title="Roles & Module Action Matrix"
-        description="Configure module-wise View, List, Create, Edit, Delete, Restore, Import, and Export permissions per role"
+        title="Roles & Module Permissions"
+        description="Define system roles and assign module-level permissions"
         actions={
           <PermissionGuard permission="role-create" fallback={null}>
             <button
@@ -345,10 +379,10 @@ export const RolesPage: React.FC = () => {
       <SlideOverDrawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        title={editingRole ? `Edit Role Matrix: ${editingRole.name}` : "Create New Role"}
-        subtitle="Check module-wise actions (View, Create, Edit, Delete, Import, Export)"
+        title={editingRole ? `Edit Role — ${editingRole.name}` : "Create Role"}
+        subtitle="Set role name and select module permissions"
         icon={<ShieldCheck size={18} />}
-        widthClass="max-w-4xl"
+        widthClass="max-w-2xl"
         footer={
           <>
             <button
@@ -364,12 +398,12 @@ export const RolesPage: React.FC = () => {
               onClick={() => handleSave()}
               className={COMMON_UI.pillBtnPrimary}
             >
-              {saving ? "Saving..." : editingRole ? "Update Role Matrix" : "Save Role"}
+              {saving ? "Saving..." : editingRole ? "Save Changes" : "Create Role"}
             </button>
           </>
         }
       >
-        <form onSubmit={handleSave} className="flex flex-col gap-4">
+        <form onSubmit={handleSave} noValidate className="flex flex-col gap-5">
           <CommonInput
             label="Role Name"
             required
@@ -384,9 +418,17 @@ export const RolesPage: React.FC = () => {
             }}
           />
 
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="block text-xs font-bold">Module Action Matrix</label>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-xs font-bold text-[var(--text-primary)] m-0">
+                  Permissions
+                </h4>
+                <p className="text-[11.5px] text-[var(--text-muted)] mt-0.5 m-0">
+                  {selectedPerms.length} of {allPermIds.length} permissions enabled
+                </p>
+              </div>
+
               {allPermIds.length > 0 && (
                 <button
                   type="button"
@@ -395,63 +437,100 @@ export const RolesPage: React.FC = () => {
                       selectedPerms.length === allPermIds.length ? [] : allPermIds
                     )
                   }
-                  className="text-[11px] font-semibold text-[#059669] dark:text-[#34D399] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#059669] dark:text-[#34D399] hover:underline cursor-pointer"
                 >
                   {selectedPerms.length === allPermIds.length
-                    ? "Deselect All"
-                    : "Select All"}
+                    ? "Unselect all"
+                    : "Select all"}
                 </button>
               )}
             </div>
 
-            <div className="overflow-x-auto rounded-2xl border border-[var(--border-color)]">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead className="bg-[var(--grid-header)] text-[#065F46] dark:text-[#A7F3D0]">
-                  <tr>
-                    <th className="p-3 font-bold">Module (Click to toggle row)</th>
-                    {ACTION_COLUMNS.map((col) => (
-                      <th key={col.key} className="p-2.5 text-center font-bold uppercase text-[10px]">
-                        {col.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-color)]">
-                  {modules.map((mod: any) => (
-                    <tr key={mod.key} className="hover:bg-[var(--bg-subtle)]/50">
-                      <td className="p-3 font-bold whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => toggleModuleRow(mod)}
-                          className="inline-flex items-center gap-1.5 hover:text-[#10B981] cursor-pointer"
-                        >
-                          <CheckSquare size={13} className="text-[#10B981]" />
-                          <span>{mod.label}</span>
-                        </button>
-                      </td>
-                      {ACTION_COLUMNS.map((col) => {
-                        const supported = mod.actions.includes(col.key);
-                        const permId = permIdByName[`${mod.key}-${col.key}`];
-                        const checked = permId ? selectedPerms.includes(permId) : false;
-                        return (
-                          <td key={col.key} className="p-2.5 text-center">
-                            {supported && permId ? (
+            <div className="relative">
+              <Search
+                size={14}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+              />
+              <input
+                type="text"
+                value={moduleSearch}
+                onChange={(e) => setModuleSearch(e.target.value)}
+                placeholder="Search modules..."
+                className="w-full h-9 rounded-xl border border-[var(--border-color)] bg-[var(--bg-subtle)]/50 focus:bg-[var(--bg-card)] pl-9 pr-3.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[#10B981] transition-colors"
+              />
+            </div>
+
+            {/* Module Header + All + Nested Permissions */}
+            <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] divide-y divide-[var(--border-color)] overflow-hidden">
+              {filteredModules.length === 0 ? (
+                <div className="py-10 text-center text-xs text-[var(--text-muted)]">
+                  No matching modules found.
+                </div>
+              ) : (
+                filteredModules.map((mod: any) => {
+                  const rowIds = mod.actions
+                    .map((act: string) => permIdByKey[`${mod.key}:${act}`])
+                    .filter(Boolean);
+                  const selectedCount = rowIds.filter((id: string) =>
+                    selectedPerms.includes(id)
+                  ).length;
+                  const allRowChecked =
+                    rowIds.length > 0 && selectedCount === rowIds.length;
+                  const isIndeterminate =
+                    selectedCount > 0 && selectedCount < rowIds.length;
+
+                  return (
+                    <div key={mod.key} className="p-4">
+                      {/* Module Header + All Toggle */}
+                      <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-[var(--border-color)]/60">
+                        <span className="text-[13px] font-bold text-[var(--text-primary)]">
+                          {mod.label}
+                        </span>
+
+                        <label className="inline-flex items-center gap-2 text-xs font-bold text-[#059669] dark:text-[#34D399] cursor-pointer select-none">
+                          <ModuleAllCheckbox
+                            checked={allRowChecked}
+                            indeterminate={isIndeterminate}
+                            onChange={() => toggleModuleRow(mod)}
+                          />
+                          <span>All</span>
+                        </label>
+                      </div>
+
+                      {/* Nested Module Actions */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2.5">
+                        {mod.actions.map((act: string) => {
+                          const permId = permIdByKey[`${mod.key}:${act}`];
+                          if (!permId) return null;
+                          const checked = selectedPerms.includes(permId);
+                          return (
+                            <label
+                              key={`${mod.key}-${act}`}
+                              className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer select-none"
+                            >
                               <input
                                 type="checkbox"
                                 checked={checked}
                                 onChange={() => togglePerm(permId)}
-                                className="accent-[#10B981] w-3.5 h-3.5 rounded cursor-pointer"
+                                className="accent-[#10B981] w-3.5 h-3.5 rounded border-[var(--border-color)] cursor-pointer shrink-0"
                               />
-                            ) : (
-                              <span className="text-[var(--text-muted)] opacity-30">—</span>
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                              <span
+                                className={
+                                  checked
+                                    ? "font-semibold text-[var(--text-primary)]"
+                                    : ""
+                                }
+                              >
+                                {ACTION_LABELS[act] || act}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </form>

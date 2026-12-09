@@ -1,6 +1,22 @@
 import { verifyAccessToken } from "../utils/jwt.js";
 import User from "../models/User.model.js";
 import ApiError from "../utils/ApiError.js";
+import {
+  MODULE_BY_KEY,
+  VALID_ACTION_KEYS,
+  ACTION_ALIASES,
+} from "../constants/permissions.js";
+
+function toCanonicalSafe(permStr) {
+  const s = String(permStr || "").trim().toLowerCase();
+  if (!s || s === "*" || s === "__CUSTOM_EMPTY__") return s;
+  const lastDash = s.lastIndexOf("-");
+  if (lastDash === -1) return s;
+  const mod = s.slice(0, lastDash);
+  const act = ACTION_ALIASES[s.slice(lastDash + 1)] || s.slice(lastDash + 1);
+  if (!MODULE_BY_KEY.has(mod) || !VALID_ACTION_KEYS.has(act)) return null;
+  return `${mod}-${act}`;
+}
 
 export function resolveEffectivePermissions(user) {
   if (!user || !user.role) return [];
@@ -10,22 +26,24 @@ export function resolveEffectivePermissions(user) {
   }
 
   const granted = Array.isArray(user.grantedPermissions)
-    ? user.grantedPermissions.filter(Boolean)
+    ? user.grantedPermissions.map(toCanonicalSafe).filter(Boolean)
     : [];
   const revoked = Array.isArray(user.revokedPermissions)
-    ? user.revokedPermissions.filter(Boolean)
+    ? user.revokedPermissions.map(toCanonicalSafe).filter(Boolean)
     : [];
 
-  // Agar user-wise permissions assign ki gayi hain, toh SIRF wahi chalengi (Role override)
   if (granted.length > 0 || revoked.length > 0) {
     const revokedSet = new Set(revoked);
-    return Array.from(new Set(granted.filter((p) => !revokedSet.has(p))));
+    return Array.from(
+      new Set(
+        granted.filter((p) => p !== "__CUSTOM_EMPTY__" && !revokedSet.has(p))
+      )
+    );
   }
 
-  // Warna default Role ki permissions inherit hongi
-  const rolePerms = (user.role.permissions || []).map((p) =>
-    typeof p === "object" ? p.name : String(p),
-  );
+  const rolePerms = (user.role.permissions || [])
+    .map((p) => toCanonicalSafe(typeof p === "object" ? p.name : String(p)))
+    .filter(Boolean);
   return Array.from(new Set(rolePerms));
 }
 

@@ -1,17 +1,15 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  CheckSquare,
   KeyRound,
   Lock,
   Mail,
-  Pencil,
   Phone,
   RotateCcw,
   Search,
   ShieldCheck,
   Sparkles,
   SquarePen,
-  Trash2,
+  Trash,
   User,
   UserPlus,
   Users,
@@ -28,16 +26,16 @@ import { CommonInput } from "@/components/CommonInput";
 import { CommonSelect, SelectOption } from "@/components/CommonSelect";
 import { COMMON_UI } from "@/theme/tokens";
 
-const ACTION_COLUMNS = [
-  { key: "view", label: "View" },
-  { key: "list", label: "List" },
-  { key: "create", label: "Create" },
-  { key: "edit", label: "Edit" },
-  { key: "delete", label: "Delete" },
-  { key: "restore", label: "Restore" },
-  { key: "import", label: "Import" },
-  { key: "export", label: "Export" },
-];
+const ACTION_LABELS: Record<string, string> = {
+  view: "View",
+  list: "List",
+  create: "Create",
+  update: "Update",
+  delete: "Delete",
+  restore: "Restore",
+  import: "Import",
+  export: "Export",
+};
 
 const SOURCE_OPTIONS: SelectOption[] = [
   { label: "Lead", value: "Lead" },
@@ -249,8 +247,8 @@ export const SalesAgentListPage: React.FC = () => {
     const currentSet = new Set<string>(
       hasUserCustomPerms
         ? editForm.grantedPermissions.filter(
-          (x) => !editForm.revokedPermissions.includes(x)
-        )
+            (x) => !editForm.revokedPermissions.includes(x)
+          )
         : Array.from(roleInheritedPerms)
     );
 
@@ -275,8 +273,8 @@ export const SalesAgentListPage: React.FC = () => {
     const currentSet = new Set<string>(
       hasUserCustomPerms
         ? editForm.grantedPermissions.filter(
-          (x) => !editForm.revokedPermissions.includes(x)
-        )
+            (x) => !editForm.revokedPermissions.includes(x)
+          )
         : Array.from(roleInheritedPerms)
     );
 
@@ -476,7 +474,7 @@ export const SalesAgentListPage: React.FC = () => {
       locked: true,
       render: (r) => (
         <div className="inline-flex items-center justify-end gap-1.5">
-          <PermissionGuard permission="user-edit" fallback={null}>
+          <PermissionGuard permission="user-update" fallback={null}>
             <button
               type="button"
               onClick={() => openEdit(r)}
@@ -491,7 +489,6 @@ export const SalesAgentListPage: React.FC = () => {
               />
             </button>
           </PermissionGuard>
-
           <PermissionGuard permission="user-delete" fallback={null}>
             <button
               type="button"
@@ -500,7 +497,7 @@ export const SalesAgentListPage: React.FC = () => {
               aria-label="Delete User"
               className="group/del h-8 w-8 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] hover:border-rose-500/40 hover:bg-rose-500/10 text-[var(--text-secondary)] hover:text-rose-500 inline-flex items-center justify-center shadow-2xs transition-all duration-150 cursor-pointer active:scale-95"
             >
-              <Trash2
+              <Trash
                 size={14}
                 strokeWidth={2.2}
                 className="transition-transform duration-150 group-hover/del:scale-110"
@@ -581,7 +578,6 @@ export const SalesAgentListPage: React.FC = () => {
           noValidate
           className="flex flex-col gap-5"
         >
-          {/* Hidden credential decoy inputs so browser autofill stops here */}
           <input
             type="text"
             name="edit_fake_username_trap"
@@ -599,7 +595,6 @@ export const SalesAgentListPage: React.FC = () => {
             className="hidden"
           />
 
-          {/* Basic Profile Section */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <CommonSelect
               label="Assigned Role"
@@ -692,7 +687,6 @@ export const SalesAgentListPage: React.FC = () => {
               />
             </div>
 
-            {/* Optional Password Reset Fields */}
             <CommonInput
               label="Reset Password (Optional)"
               type="password"
@@ -749,14 +743,16 @@ export const SalesAgentListPage: React.FC = () => {
                 <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
                   {hasUserCustomPerms ? (
                     <>
-                      User-wise override active — only checked permissions below will apply to this user (ignoring extra{" "}
-                      <strong>{selectedRoleObj?.name || "Role"}</strong> permissions).
+                      User-wise override active — only checked permissions below
+                      will apply to this user (ignoring extra{" "}
+                      <strong>{selectedRoleObj?.name || "Role"}</strong>{" "}
+                      permissions).
                     </>
                   ) : (
                     <>
                       Inheriting base permissions from{" "}
-                      <strong>{selectedRoleObj?.name || "Role"}</strong>. Toggle any
-                      action below to switch to user-wise permissions.
+                      <strong>{selectedRoleObj?.name || "Role"}</strong>. Toggle
+                      any action below to switch to user-wise permissions.
                     </>
                   )}
                 </p>
@@ -823,97 +819,82 @@ export const SalesAgentListPage: React.FC = () => {
               </div>
             )}
 
-            <div className="overflow-x-auto rounded-2xl border border-[var(--border-color)] max-h-72">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead className="sticky top-0 z-10 bg-[var(--grid-header)] text-[#065F46] dark:text-[#A7F3D0]">
-                  <tr>
-                    <th className="p-2.5 font-bold">
-                      Module (Click to toggle row)
-                    </th>
-                    {ACTION_COLUMNS.map((col) => (
-                      <th
-                        key={col.key}
-                        className="p-2 text-center font-bold uppercase text-[10px]"
-                      >
-                        {col.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-color)]">
-                  {filteredModules.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={ACTION_COLUMNS.length + 1}
-                        className="py-8 text-center text-xs text-[var(--text-muted)]"
-                      >
-                        No matching modules found.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredModules.map((mod: any) => (
-                      <tr
-                        key={mod.key}
-                        className="hover:bg-[var(--bg-subtle)]/50"
-                      >
-                        <td className="p-2.5 font-semibold whitespace-nowrap">
-                          <button
-                            type="button"
+            <div className="rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] divide-y divide-[var(--border-color)] overflow-hidden max-h-80 overflow-y-auto">
+              {filteredModules.length === 0 ? (
+                <div className="py-8 text-center text-xs text-[var(--text-muted)]">
+                  No matching modules found.
+                </div>
+              ) : (
+                filteredModules.map((mod: any) => {
+                  const rowPerms = mod.actions.map(
+                    (act: string) => `${mod.key}-${act}`
+                  );
+                  const checkedCount = rowPerms.filter((p: string) =>
+                    isEffectiveChecked(p)
+                  ).length;
+                  const allRowChecked =
+                    rowPerms.length > 0 && checkedCount === rowPerms.length;
+
+                  return (
+                    <div key={mod.key} className="p-3.5">
+                      <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-[var(--border-color)]/60">
+                        <span className="text-xs font-bold text-[var(--text-primary)]">
+                          {mod.label}
+                        </span>
+
+                        <label className="inline-flex items-center gap-1.5 text-xs font-bold text-[#059669] dark:text-[#34D399] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={allRowChecked}
                             disabled={isSuperAdminRole}
-                            onClick={() => toggleModuleRow(mod)}
-                            className="inline-flex items-center gap-1.5 hover:text-[#10B981] disabled:cursor-default cursor-pointer"
-                          >
-                            <CheckSquare
-                              size={13}
-                              className="text-[#10B981] shrink-0"
-                            />
-                            <span>{mod.label}</span>
-                          </button>
-                        </td>
-                        {ACTION_COLUMNS.map((col) => {
-                          const supported = mod.actions.includes(col.key);
-                          const permName = `${mod.key}-${col.key}`;
-                          const checked = supported
-                            ? isEffectiveChecked(permName)
-                            : false;
+                            onChange={() => toggleModuleRow(mod)}
+                            className="accent-[#10B981] w-3.5 h-3.5 rounded cursor-pointer"
+                          />
+                          <span>All</span>
+                        </label>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2">
+                        {mod.actions.map((act: string) => {
+                          const permName = `${mod.key}-${act}`;
+                          const checked = isEffectiveChecked(permName);
                           const isCustomDiff =
                             hasUserCustomPerms &&
                             checked !== roleInheritedPerms.has(permName);
 
                           return (
-                            <td
-                              key={col.key}
-                              className={`p-2 text-center ${isCustomDiff ? "bg-amber-500/12" : ""
-                                }`}
+                            <label
+                              key={permName}
+                              className={`inline-flex items-center gap-2 rounded-lg px-2 py-1 text-xs cursor-pointer select-none ${
+                                isCustomDiff
+                                  ? "bg-amber-500/12 text-[var(--text-primary)] font-semibold"
+                                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                              }`}
                             >
-                              {supported ? (
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  disabled={isSuperAdminRole}
-                                  title={
-                                    isCustomDiff
-                                      ? "Customized for this user"
-                                      : checked
-                                        ? "Active permission"
-                                        : "Not granted"
-                                  }
-                                  onChange={() => toggleUserPerm(permName)}
-                                  className="accent-[#10B981] w-3.5 h-3.5 rounded cursor-pointer"
-                                />
-                              ) : (
-                                <span className="text-[var(--text-muted)] opacity-30">
-                                  —
-                                </span>
-                              )}
-                            </td>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={isSuperAdminRole}
+                                onChange={() => toggleUserPerm(permName)}
+                                className="accent-[#10B981] w-3.5 h-3.5 rounded cursor-pointer shrink-0"
+                              />
+                              <span
+                                className={
+                                  checked
+                                    ? "font-semibold text-[var(--text-primary)]"
+                                    : ""
+                                }
+                              >
+                                {ACTION_LABELS[act] || act}
+                              </span>
+                            </label>
                           );
                         })}
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </form>
