@@ -2,6 +2,7 @@ import React from "react";
 import { motion } from "framer-motion";
 import { Moon, Sparkles, Sun } from "lucide-react";
 import { useTheme } from "@/context/ThemeContext";
+import logoImg from "@/assets/jsa-logo.png";
 
 interface AuthLayoutProps {
     title: string;
@@ -36,9 +37,11 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({
                 className="w-full max-w-md rounded-[26px] border border-[var(--border-color)] bg-[var(--bg-card)] p-8 shadow-xl"
             >
                 <div className="flex flex-col items-center text-center mb-7">
-                    <div className="w-12 h-12 rounded-2xl bg-[#111827] dark:bg-[#10B981] text-[#34D399] dark:text-white flex items-center justify-center mb-3 shadow-md">
-                        <Sparkles size={22} />
-                    </div>
+                    <img
+                        src={logoImg}
+                        alt="JSA CRM"
+                        className="w-14 h-14 object-contain mb-3"
+                    />
                     <h1 className="text-2xl font-extrabold m-0 tracking-tight">{title}</h1>
                     <p className="text-xs text-[var(--text-secondary)] mt-1.5 m-0 max-w-xs">
                         {subtitle}

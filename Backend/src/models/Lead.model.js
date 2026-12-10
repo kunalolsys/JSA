@@ -1,16 +1,17 @@
 import mongoose from "mongoose";
 import { auditFields, schemaOptions } from "./_base.js";
+
 const schema = new mongoose.Schema(
   {
     code: { type: String, required: true, unique: true, immutable: true },
     source: { type: String, trim: true, default: "" },
-    leadType: { type: String, enum: ["LEAD", "DIRECT"], default: "LEAD" },
+    leadType: { type: String, trim: true, default: "LEAD" },
     businessOwnerName: { type: String, trim: true, default: "" },
     email: { type: String, lowercase: true, trim: true, default: "" },
-    whatsappNumber: { type: String, required: true, trim: true },
+    whatsappNumber: { type: String, required: true, trim: true, default: "N/A" },
     mobileNumber: { type: String, trim: true, default: "" },
     companyName: { type: String, trim: true, default: "" },
-    designation: { type: String, trim: true, required: true },
+    designation: { type: String, required: true, trim: true, default: "N/A" },
     descriptionOfBusiness: { type: String, default: "" },
     businessCategory: {
       type: mongoose.Schema.Types.ObjectId,
@@ -52,11 +53,14 @@ const schema = new mongoose.Schema(
   },
   schemaOptions,
 );
+
 schema.index({ isDeleted: 1, createdAt: -1 });
 schema.index({ assignedSalesPerson: 1, isDeleted: 1, createdAt: -1 });
 schema.index({ paymentStatus: 1, dueAmount: 1, isDeleted: 1 });
 schema.index({ whatsappNumber: 1 });
 schema.index({ companyName: 1, isDeleted: 1 });
 schema.index({ source: 1, leadType: 1, createdAt: -1 });
-schema.index({ tags: 1, categories: 1 });
+schema.index({ tags: 1 });
+schema.index({ categories: 1 });
+
 export default mongoose.model("Lead", schema);

@@ -14,7 +14,6 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
-  X,
 } from "lucide-react";
 import { COMMON_UI } from "@/theme/tokens";
 
@@ -312,7 +311,6 @@ export function CommonDataGrid<T extends Record<string, any>>({
   const orderedColumns = useMemo(() => {
     const map = new Map(columns.map((c) => [c.key, c]));
     const ordered = prefs.order.map((k) => map.get(k)).filter(Boolean) as GridColumn<T>[];
-    // Safety fallback if prefs.order hasn't caught up to newly passed columns yet
     if (ordered.length === 0 && columns.length > 0) {
       return columns;
     }
@@ -339,6 +337,14 @@ export function CommonDataGrid<T extends Record<string, any>>({
     }
     return offsets;
   }, [visibleColumns, prefs.pinnedKeys, enableSelection]);
+
+  // Identify the last pinned column so the divider shadow renders only on the outer pinned edge
+  const lastPinnedKey = useMemo(() => {
+    const pinnedVisible = visibleColumns.filter((c) => prefs.pinnedKeys.includes(c.key));
+    return pinnedVisible.length > 0
+      ? pinnedVisible[pinnedVisible.length - 1].key
+      : null;
+  }, [visibleColumns, prefs.pinnedKeys]);
 
   const paginatedRows = useMemo(() => {
     if (isServerPaginated || hidePagination) return data;
@@ -464,6 +470,7 @@ export function CommonDataGrid<T extends Record<string, any>>({
               )}
             </div>
           )}
+
           <AnimatePresence>
             {selectedIds.length > 0 && (
               <motion.div
@@ -643,10 +650,16 @@ export function CommonDataGrid<T extends Record<string, any>>({
         className="w-full overflow-auto rounded-2xl border border-[var(--border-color)] bg-[var(--bg-card)] shadow-[0_2px_12px_-2px_rgba(16,185,129,0.06)] flex flex-col justify-between"
       >
         <table className="w-full border-collapse text-left">
-          <thead className="sticky top-0 z-20 bg-[var(--grid-header)] shadow-[0_2px_0_0_rgba(16,185,129,0.28)]">
+          <thead className="sticky top-0 z-30 bg-[var(--grid-header)] shadow-[0_2px_0_0_rgba(16,185,129,0.28)]">
             <tr>
               {enableSelection && (
-                <th className="sticky left-0 z-30 w-11 px-3.5 py-3.5 bg-[var(--grid-header)]">
+                <th
+                  style={{ width: 44, minWidth: 44, maxWidth: 44 }}
+                  className={`sticky left-0 z-40 px-3.5 py-3.5 bg-[var(--grid-header)] ${!lastPinnedKey
+                    ? "border-r border-[var(--border-color)] shadow-[4px_0_12px_-4px_rgba(17,24,39,0.14)]"
+                    : ""
+                    }`}
+                >
                   <input
                     type="checkbox"
                     checked={allCurrentSelected}
@@ -658,6 +671,7 @@ export function CommonDataGrid<T extends Record<string, any>>({
 
               {visibleColumns.map((col) => {
                 const isPinned = prefs.pinnedKeys.includes(col.key);
+                const isLastPinned = col.key === lastPinnedKey;
                 const leftOffset = stickyLeftOffsets[col.key];
                 return (
                   <th
@@ -683,10 +697,14 @@ export function CommonDataGrid<T extends Record<string, any>>({
                     }}
                     style={{
                       minWidth: col.width || 150,
+                      width: isPinned ? col.width || 150 : undefined,
                       left: isPinned ? leftOffset : undefined,
                     }}
                     className={`group px-3.5 py-3.5 text-[11px] font-bold uppercase tracking-[0.06em] text-[#065F46] dark:text-[#A7F3D0] bg-[var(--grid-header)] select-none cursor-grab whitespace-nowrap transition-colors ${isPinned
-                      ? "sticky z-30 shadow-[2px_0_8px_-2px_rgba(16,185,129,0.12)]"
+                      ? `sticky z-40 ${isLastPinned
+                        ? "border-r border-[var(--border-color)] shadow-[4px_0_12px_-4px_rgba(17,24,39,0.14)]"
+                        : ""
+                      }`
                       : ""
                       } ${draggedKey === col.key ? "crm-th-dragging" : ""} ${overKey === col.key ? "crm-th-over" : ""
                       }`}
@@ -715,9 +733,9 @@ export function CommonDataGrid<T extends Record<string, any>>({
           <tbody className="divide-y divide-[var(--border-color)] text-[13px]">
             {loading ? (
               Array.from({ length: 6 }).map((_, idx) => (
-                <tr key={idx} className="animate-pulse">
+                <tr key={idx} className="animate-pulse bg-[var(--bg-card)]">
                   {enableSelection && (
-                    <td className="px-3.5 py-3.5">
+                    <td className="sticky left-0 z-20 px-3.5 py-3.5 bg-[var(--bg-card)]">
                       <div className="h-4 w-4 rounded bg-[var(--bg-subtle)]" />
                     </td>
                   )}
@@ -745,6 +763,19 @@ export function CommonDataGrid<T extends Record<string, any>>({
                 const rowIndex = rowIdx;
                 const serialNumber = (activePage - 1) * activeLimit + rowIdx + 1;
 
+                // Solid opaque surface classes so scrolled cells NEVER bleed behind pinned columns
+                const rowSurfaceClass = isSelected
+                  ? "bg-emerald-50 dark:bg-[#063729]"
+                  : isEven
+                    ? "bg-[var(--bg-subtle)]"
+                    : "bg-[var(--bg-card)]";
+
+                const stickySurfaceClass = isSelected
+                  ? "bg-emerald-50 dark:bg-[#063729] group-hover:bg-emerald-100/90 dark:group-hover:bg-[#084534]"
+                  : isEven
+                    ? "bg-[var(--bg-subtle)] group-hover:bg-[var(--bg-card)]"
+                    : "bg-[var(--bg-card)] group-hover:bg-[var(--bg-subtle)]";
+
                 return (
                   <motion.tr
                     key={`${activePage}-${id}`}
@@ -756,16 +787,15 @@ export function CommonDataGrid<T extends Record<string, any>>({
                       damping: 30,
                       delay: Math.min(rowIdx * 0.014, 0.16),
                     }}
-                    className={`group transition-colors hover:bg-[var(--grid-hover)] ${isSelected
-                      ? "bg-emerald-500/10"
-                      : isEven
-                        ? "bg-[var(--bg-subtle)]/35"
-                        : "bg-[var(--bg-card)]"
-                      }`}
+                    className={`group transition-colors hover:bg-[var(--grid-hover)] ${rowSurfaceClass}`}
                   >
                     {enableSelection && (
                       <td
-                        className={`sticky left-0 z-10 px-3.5 ${rowPadClass} bg-inherit`}
+                        style={{ width: 44, minWidth: 44, maxWidth: 44 }}
+                        className={`sticky left-0 z-20 px-3.5 ${rowPadClass} ${stickySurfaceClass} transition-colors ${!lastPinnedKey
+                          ? "border-r border-[var(--border-color)] shadow-[4px_0_12px_-4px_rgba(17,24,39,0.12)]"
+                          : ""
+                          }`}
                       >
                         <input
                           type="checkbox"
@@ -778,6 +808,7 @@ export function CommonDataGrid<T extends Record<string, any>>({
 
                     {visibleColumns.map((col, colIdx) => {
                       const isPinned = prefs.pinnedKeys.includes(col.key);
+                      const isLastPinned = col.key === lastPinnedKey;
                       const leftOffset = stickyLeftOffsets[col.key];
                       const cellContent = col.render
                         ? col.render(row, rowIndex)
@@ -792,10 +823,15 @@ export function CommonDataGrid<T extends Record<string, any>>({
                           key={col.key}
                           style={{
                             left: isPinned ? leftOffset : undefined,
+                            width: isPinned ? col.width || 150 : undefined,
+                            minWidth: col.width || 150,
                           }}
                           className={`relative px-3.5 ${rowPadClass} text-[var(--text-primary)] ${isPinned
-                            ? "sticky z-10 bg-inherit shadow-[2px_0_8px_-2px_rgba(0,0,0,0.05)]"
-                            : ""
+                            ? `sticky z-20 ${stickySurfaceClass} transition-colors ${isLastPinned
+                              ? "border-r border-[var(--border-color)] shadow-[4px_0_12px_-4px_rgba(17,24,39,0.12)]"
+                              : ""
+                            }`
+                            : "z-0"
                             } ${col.align === "center"
                               ? "text-center"
                               : col.align === "right"

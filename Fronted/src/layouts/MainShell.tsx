@@ -24,7 +24,7 @@ import {
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
-
+import logoImg from "@/assets/jsa-logo.png";
 interface NavItem {
   label: string;
   path: string;
@@ -89,14 +89,16 @@ export const MainShell: React.FC = () => {
   const BrandBadge = () => (
     <div
       onClick={() => navigate("/")}
-      className="flex items-center gap-2.5 cursor-pointer select-none shrink-0"
+      className="flex items-center gap-3 cursor-pointer select-none shrink-0"
     >
-      <div className="w-9 h-9 rounded-2xl bg-[#111827] dark:bg-[#10B981] flex items-center justify-center text-[#34D399] dark:text-white font-heading font-extrabold text-sm shadow-sm">
-        <Sparkles size={17} />
-      </div>
+      <img
+        src={logoImg}
+        alt="JSA CRM"
+        className="w-10 h-10 object-contain shrink-0"
+      />
       <div className="leading-tight">
-        <div className="font-heading font-extrabold text-[15px] tracking-tight text-[var(--text-primary)]">
-          <span className="text-[#10B981]">JSA</span>
+        <div className="font-heading font-extrabold text-[13.5px] tracking-tight text-[var(--text-primary)]">
+          CRM Workspace
         </div>
         <div className="text-[10.5px] font-medium text-[var(--text-muted)]">
           AI Revenue & Lead OS
@@ -213,19 +215,19 @@ export const MainShell: React.FC = () => {
               ))}
             </nav>
 
-           <div className="mt-auto pt-3 border-t border-[var(--border-color)]">
-  <button
-    type="button"
-    onClick={async () => {
-      await logout();
-      navigate("/login");
-    }}
-    className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-  >
-    <LogOut size={16} className="text-[var(--text-muted)] shrink-0" />
-    <span>Logout</span>
-  </button>
-</div>
+            <div className="mt-auto pt-3 border-t border-[var(--border-color)]">
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout();
+                  navigate("/login");
+                }}
+                className="w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+              >
+                <LogOut size={16} className="text-[var(--text-muted)] shrink-0" />
+                <span>Logout</span>
+              </button>
+            </div>
           </div>
         </aside>
       )}
