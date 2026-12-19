@@ -26,9 +26,9 @@ r.patch(
   checkPermission("lead-restore"),
   asyncHandler(c.restore),
 );
-r.post(
-  "/webhook",
-  verifyWebhookSecret,
-  asyncHandler(c.ingestWebhook),
-);
+// r.post(
+//   "/webhook",
+//   verifyWebhookSecret,
+//   asyncHandler(c.ingestWebhook),
+// );
 export default r;

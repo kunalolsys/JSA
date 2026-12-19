@@ -10,7 +10,7 @@ import {
   Tag as TagIcon,
   Upload,
 } from "lucide-react";
-import { socket } from "@/lib/socket";
+import { socket } from "@/lib/socket.ts";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { MOCK_LEADS } from "@/lib/mockData";

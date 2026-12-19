@@ -22,6 +22,9 @@ import { RolesPage } from "@/pages/RolesPage";
 import { PermissionsPage } from "@/pages/PermissionsPage";
 import { GenericMasterPage } from "@/components/GenericMasterPage";
 import { AuditLogsPage } from "@/pages/AuditLogsPage";
+import { FormBuilderListPage } from "@/pages/FormBuilderListPage";
+import { FormBuilderEditorPage } from "@/pages/FormBuilderEditorPage";
+import { EmbedFormPage } from "@/pages/EmbedFormPage";
 import {
   MOCK_BUSINESS_CATEGORIES,
   MOCK_CATEGORIES,
@@ -35,6 +38,9 @@ export function App() {
         <AuthProvider>
           <BrowserRouter>
             <Routes>
+              {/* Public Iframe Embed Route (No Auth, No MainShell) */}
+              <Route path="/embed/form/:slug" element={<EmbedFormPage />} />
+
               {/* Public Auth Routes (Redirect to / if already logged in) */}
               <Route element={<PublicOnlyRoute />}>
                 <Route path="/login" element={<LoginPage />} />
@@ -70,6 +76,12 @@ export function App() {
                       </PermissionGuard>
                     }
                   />
+
+                  {/* Form Builder Routes */}
+                  <Route path="/form-builder" element={<FormBuilderListPage />} />
+                  <Route path="/form-builder/new" element={<FormBuilderEditorPage />} />
+                  <Route path="/form-builder/:id/edit" element={<FormBuilderEditorPage />} />
+
                   <Route
                     path="/sales-agents"
                     element={
