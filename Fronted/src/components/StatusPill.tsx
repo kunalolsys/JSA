@@ -1,8 +1,23 @@
 import React from "react";
 
-export const StatusPill: React.FC<{ status?: string | boolean }> = ({ status }) => {
-  const label =
-    typeof status === "boolean" ? (status ? "Active" : "Inactive") : status || "NA";
+type StatusValue =
+  | string
+  | boolean
+  | { name?: string; label?: string; title?: string; _id?: string }
+  | null
+  | undefined;
+
+export const StatusPill: React.FC<{ status?: StatusValue }> = ({ status }) => {
+  const rawLabel =
+    typeof status === "boolean"
+      ? status
+        ? "Active"
+        : "Inactive"
+      : status && typeof status === "object"
+        ? status.name || status.label || status.title || status._id || "NA"
+        : status ?? "NA";
+
+  const label = String(rawLabel || "NA");
   const norm = label.toLowerCase();
 
   const isGreen =

@@ -1,8 +1,10 @@
+import mongoose from "mongoose";
 import FormConfig from "../models/FormConfig.model.js";
 import FormSubmission from "../models/FormSubmission.model.js";
+import Category from "../models/Category.model.js";
 import ApiError from "../utils/ApiError.js";
 import { escapeRegex } from "../utils/sanitize.js";
-import { createLead } from "./lead.service.js";
+// import { createLead } from "./lead.service.js";
 
 function normalizeSlug(raw) {
   return String(raw || "")
@@ -28,6 +30,19 @@ function sanitizeFields(fields = []) {
     }));
 }
 
+async function resolveCategoryId(rawCategory) {
+  if (!rawCategory) return null;
+  const id = String(rawCategory).trim();
+  if (!mongoose.Types.ObjectId.isValid(id)) {
+    throw new ApiError(400, "Invalid category ID");
+  }
+  const exists = await Category.exists({ _id: id, isDeleted: false });
+  if (!exists) {
+    throw new ApiError(400, "Category not found");
+  }
+  return new mongoose.Types.ObjectId(id);
+}
+
 export async function createForm(payload, userId) {
   const slug = normalizeSlug(payload.slug || payload.title);
   if (!slug) throw new ApiError(400, "Valid form slug or title is required");
@@ -36,12 +51,13 @@ export async function createForm(payload, userId) {
   if (existing) throw new ApiError(409, "Form slug already exists");
 
   const status = payload.status === "published" ? "published" : "draft";
+  const category = await resolveCategoryId(payload.category);
 
   return FormConfig.create({
     slug,
     title: String(payload.title || "").trim(),
     description: String(payload.description || "").trim(),
-    category: payload.category || "LEAD",
+    category,
     leadType: payload.leadType || "LEAD",
     status,
     publishedAt: status === "published" ? new Date() : null,
@@ -65,17 +81,24 @@ export async function listForms({
 } = {}) {
   const filter = { isDeleted: false };
   if (status && ["draft", "published"].includes(status)) filter.status = status;
-  if (category) filter.category = category;
+  if (category && mongoose.Types.ObjectId.isValid(category)) {
+    filter.category = new mongoose.Types.ObjectId(category);
+  }
   if (search.trim()) {
     const re = new RegExp(escapeRegex(search.trim()), "i");
-    filter.$or = [{ title: re }, { slug: re }, { category: re }];
+    filter.$or = [{ title: re }, { slug: re }];
   }
 
-  return FormConfig.find(filter).sort({ updatedAt: -1 }).lean();
+  return FormConfig.find(filter)
+    .populate("category", "name")
+    .sort({ updatedAt: -1 })
+    .lean();
 }
 
 export async function getFormById(id) {
-  const doc = await FormConfig.findOne({ _id: id, isDeleted: false }).lean();
+  const doc = await FormConfig.findOne({ _id: id, isDeleted: false })
+    .populate("category", "name")
+    .lean();
   if (!doc) throw new ApiError(404, "Form not found");
   return doc;
 }
@@ -100,7 +123,8 @@ export async function updateForm(id, payload, userId) {
     existing.title = String(payload.title).trim();
   if (payload.description !== undefined)
     existing.description = String(payload.description).trim();
-  if (payload.category !== undefined) existing.category = payload.category;
+  if (payload.category !== undefined)
+    existing.category = await resolveCategoryId(payload.category);
   if (payload.leadType !== undefined) existing.leadType = payload.leadType;
   if (payload.redirectUrl !== undefined)
     existing.redirectUrl = String(payload.redirectUrl).trim();
@@ -146,7 +170,9 @@ export async function setFormStatus(id, status, userId) {
     { _id: id, isDeleted: false },
     { $set: update },
     { new: true },
-  ).lean();
+  )
+    .populate("category", "name")
+    .lean();
 
   if (!doc) throw new ApiError(404, "Form not found");
   return doc;
@@ -175,7 +201,9 @@ export async function getPublicPublishedForm(slug) {
     slug: normalizeSlug(slug),
     status: "published",
     isDeleted: false,
-  }).lean();
+  })
+    .populate("category", "name")
+    .lean();
 
   if (!form) throw new ApiError(404, "Published form not found");
   return {
@@ -194,7 +222,9 @@ export async function submitPublicForm(slug, body = {}, req = {}) {
     slug: normalizeSlug(slug),
     status: "published",
     isDeleted: false,
-  }).lean();
+  })
+    .populate("category", "name")
+    .lean();
 
   if (!form) throw new ApiError(404, "Published form not found");
 
@@ -203,7 +233,6 @@ export async function submitPublicForm(slug, body = {}, req = {}) {
   const parentUrl = String(body.parentUrl || "");
   const origin = String(req.headers?.origin || "");
 
-  // Required field validation
   for (const field of form.fields || []) {
     if (field.required) {
       const v = values[field.name];
@@ -213,53 +242,61 @@ export async function submitPublicForm(slug, body = {}, req = {}) {
     }
   }
 
-  let createdLead = null;
-  if (form.category === "LEAD" || form.category === "DEMO_BOOKING") {
-    const mapped = {};
-    for (const f of form.fields || []) {
-      if (f.mapToLeadField && values[f.name] !== undefined) {
-        mapped[f.mapToLeadField] = values[f.name];
-      }
-    }
+  const categoryName = String(form.category?.name || "");
 
-    createdLead = await createLead(
-      {
-        source: `EMBED_FORM:${form.slug}`,
-        leadType: form.leadType || "LEAD",
-        businessOwnerName:
-          mapped.businessOwnerName ||
-          values.businessOwnerName ||
-          values.name ||
-          "",
-        email: mapped.email || values.email || "",
-        whatsappNumber:
-          mapped.whatsappNumber ||
-          values.whatsappNumber ||
-          values.phone ||
-          "N/A",
-        mobileNumber:
-          mapped.mobileNumber || values.mobileNumber || values.phone || "",
-        companyName:
-          mapped.companyName || values.companyName || values.company || "",
-        descriptionOfBusiness:
-          mapped.descriptionOfBusiness ||
-          values.descriptionOfBusiness ||
-          values.message ||
-          "",
-        ...mapped,
-      },
-      req,
-    );
-  }
+  // Lead generation temporarily disabled; saving FormSubmission only.
+  // const shouldCreateLead =
+  //   ["LEAD", "DEMO_BOOKING"].includes(
+  //     String(form.leadType || "").toUpperCase(),
+  //   ) || Boolean(form.category);
+  //
+  // let createdLead = null;
+  // if (shouldCreateLead) {
+  //   const mapped = {};
+  //   for (const f of form.fields || []) {
+  //     if (f.mapToLeadField && values[f.name] !== undefined) {
+  //       mapped[f.mapToLeadField] = values[f.name];
+  //     }
+  //   }
+  //
+  //   createdLead = await createLead(
+  //     {
+  //       source: `EMBED_FORM:${form.slug}`,
+  //       leadType: form.leadType || "LEAD",
+  //       businessOwnerName:
+  //         mapped.businessOwnerName ||
+  //         values.businessOwnerName ||
+  //         values.name ||
+  //         "",
+  //       email: mapped.email || values.email || "",
+  //       whatsappNumber:
+  //         mapped.whatsappNumber ||
+  //         values.whatsappNumber ||
+  //         values.phone ||
+  //         "N/A",
+  //       mobileNumber:
+  //         mapped.mobileNumber || values.mobileNumber || values.phone || "",
+  //       companyName:
+  //         mapped.companyName || values.companyName || values.company || "",
+  //       descriptionOfBusiness:
+  //         mapped.descriptionOfBusiness ||
+  //         values.descriptionOfBusiness ||
+  //         values.message ||
+  //         "",
+  //       ...mapped,
+  //     },
+  //     req,
+  //   );
+  // }
 
   const submission = await FormSubmission.create({
     formId: form._id,
     slug: form.slug,
-    formCategory: form.category,
+    formCategory: categoryName,
     values,
     parentUrl,
     origin,
-    createdLeadId: createdLead?._id || null,
+    createdLeadId: null,
   });
 
   let finalRedirectUrl = "";
@@ -275,7 +312,7 @@ export async function submitPublicForm(slug, body = {}, req = {}) {
 
   return {
     submissionId: submission._id,
-    leadId: createdLead?._id || null,
+    leadId: null,
     category: form.category,
     redirectTarget: form.redirectTarget,
     redirectUrl: finalRedirectUrl,

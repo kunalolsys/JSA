@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
     Check,
@@ -18,9 +18,16 @@ import {
     CommonDataGrid,
     GridPaginationMeta,
 } from "@/components/CommonDataGrid";
+import { CommonSelect, SelectOption } from "@/components/CommonSelect";
 import { CodePill } from "@/components/CodePill";
 import { StatusPill } from "@/components/StatusPill";
 import { COMMON_UI } from "@/theme/tokens";
+
+const STATUS_FILTER_OPTIONS: SelectOption[] = [
+    { label: "All Status", value: "" },
+    { label: "Draft", value: "draft", badge: "Draft" },
+    { label: "Published", value: "published", badge: "Live" },
+];
 
 export const FormBuilderListPage: React.FC = () => {
     const navigate = useNavigate();
@@ -42,53 +49,56 @@ export const FormBuilderListPage: React.FC = () => {
         totalPages: 1,
     });
 
-    const fetchForms = async (
-        targetPage = page,
-        targetLimit = limit,
-        q = search,
-        st = statusFilter,
-        isCancelled?: () => boolean,
-    ) => {
-        setLoading(true);
-        try {
-            const res = await api.get("/form-builder", {
-                params: {
-                    page: targetPage,
-                    limit: targetLimit,
-                    search: q.trim() || undefined,
-                    status: st || undefined,
-                },
-            });
-            if (isCancelled?.()) return;
-
-            const list = res.data?.data || [];
-            setForms(list);
-
-            const rawMeta = res.data?.meta;
-            if (rawMeta) {
-                const totalCount = rawMeta.totalRecords ?? rawMeta.total ?? list.length;
-                setMeta({
-                    page: rawMeta.page ?? targetPage,
-                    limit: rawMeta.limit ?? targetLimit,
-                    totalRecords: totalCount,
-                    totalPages:
-                        rawMeta.totalPages ?? Math.max(1, Math.ceil(totalCount / targetLimit)),
+    const fetchForms = useCallback(
+        async (
+            targetPage = page,
+            targetLimit = limit,
+            q = search,
+            st = statusFilter,
+            isCancelled?: () => boolean,
+        ) => {
+            setLoading(true);
+            try {
+                const res = await api.get("/form-builder", {
+                    params: {
+                        page: targetPage,
+                        limit: targetLimit,
+                        search: q.trim() || undefined,
+                        status: st || undefined,
+                    },
                 });
-            } else {
-                setMeta({
-                    page: targetPage,
-                    limit: targetLimit,
-                    totalRecords: list.length,
-                    totalPages: 1,
-                });
+                if (isCancelled?.()) return;
+
+                const list = res.data?.data || [];
+                setForms(list);
+
+                const rawMeta = res.data?.meta;
+                if (rawMeta) {
+                    const totalCount = rawMeta.totalRecords ?? rawMeta.total ?? list.length;
+                    setMeta({
+                        page: rawMeta.page ?? targetPage,
+                        limit: rawMeta.limit ?? targetLimit,
+                        totalRecords: totalCount,
+                        totalPages:
+                            rawMeta.totalPages ?? Math.max(1, Math.ceil(totalCount / targetLimit)),
+                    });
+                } else {
+                    setMeta({
+                        page: targetPage,
+                        limit: targetLimit,
+                        totalRecords: list.length,
+                        totalPages: 1,
+                    });
+                }
+            } catch (e: any) {
+                if (isCancelled?.()) return;
+                toast.error(e?.response?.data?.message || "Failed to load forms");
+            } finally {
+                if (!isCancelled?.()) setLoading(false);
             }
-        } catch (e: any) {
-            if (isCancelled?.()) return;
-            toast.error(e?.response?.data?.message || "Failed to load forms");
-        } finally {
-            if (!isCancelled?.()) setLoading(false);
-        }
-    };
+        },
+        [limit, page, search, statusFilter, toast],
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -100,7 +110,13 @@ export const FormBuilderListPage: React.FC = () => {
             cancelled = true;
             clearTimeout(t);
         };
-    }, [search, statusFilter, limit]);
+    }, [search, statusFilter, limit, fetchForms]);
+
+    const counts = useMemo(() => {
+        const published = forms.filter((f) => f.status === "published").length;
+        const draft = forms.filter((f) => (f.status || "draft") !== "published").length;
+        return { total: meta.totalRecords || forms.length, published, draft };
+    }, [forms, meta.totalRecords]);
 
     const togglePublish = async (form: any) => {
         setBusyId(form._id);
@@ -137,7 +153,7 @@ export const FormBuilderListPage: React.FC = () => {
 
     const handleBulkDelete = async (ids: string[]) => {
         try {
-            await Promise.all(ids.map((id) => api.delete(`/form-builder/${id}`)));
+            await Promise.all(ids.map((itemId) => api.delete(`/form-builder/${itemId}`)));
             toast.success(`Removed ${ids.length} selected form(s).`);
             await fetchForms(page, limit, search, statusFilter);
         } catch (e: any) {
@@ -213,11 +229,17 @@ export const FormBuilderListPage: React.FC = () => {
             width: 135,
             render: (row) => (
                 <span
-                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${row.status === "published"
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border transition-colors ${
+                        row.status === "published"
                             ? "bg-emerald-500/10 border-emerald-500/25 text-[#059669] dark:text-[#34D399]"
                             : "bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-300"
-                        }`}
+                    }`}
                 >
+                    <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                            row.status === "published" ? "bg-[#10B981]" : "bg-amber-500"
+                        }`}
+                    />
                     {row.status || "draft"}
                 </span>
             ),
@@ -302,7 +324,7 @@ export const FormBuilderListPage: React.FC = () => {
                             disabled={isBusy}
                             onClick={() => handleSoftDelete(row._id)}
                             title="Soft Delete"
-                            className="h-8 w-8 rounded-xl border border-red-500/30 bg-red-500/5 hover:bg-red-500/15 text-red-600 dark:text-red-400 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
+                            className="h-8 w-8 rounded-xl border border-rose-500/30 bg-rose-500/5 hover:bg-rose-500/15 text-rose-600 dark:text-rose-400 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
                         >
                             <Trash2 size={13} />
                         </button>
@@ -313,23 +335,21 @@ export const FormBuilderListPage: React.FC = () => {
     ];
 
     return (
-        <div>
+        <div className="flex flex-col gap-4">
             <PageHeader
                 eyebrow="Embed Engine"
                 title="Form Builder"
                 description="Create draft or published forms, map categories to CRM leads, and copy iframe + redirect scripts"
                 actions={
-                    <>
-                        <select
-                            value={statusFilter}
-                            onChange={(e) => setStatusFilter(e.target.value)}
-                            aria-label="Filter by status"
-                            className="h-10 rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] px-4 text-xs font-semibold text-[var(--text-primary)] outline-none focus:border-[#10B981]"
-                        >
-                            <option value="">All Status</option>
-                            <option value="draft">Draft</option>
-                            <option value="published">Published</option>
-                        </select>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="w-40">
+                            <CommonSelect
+                                value={statusFilter}
+                                onChange={(val) => setStatusFilter(val)}
+                                options={STATUS_FILTER_OPTIONS}
+                                placeholder="All Status"
+                            />
+                        </div>
                         <button
                             type="button"
                             onClick={() => navigate("/form-builder/new")}
@@ -338,9 +358,24 @@ export const FormBuilderListPage: React.FC = () => {
                             <Plus size={14} />
                             <span>New Form</span>
                         </button>
-                    </>
+                    </div>
                 }
             />
+
+            <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">
+                    <span>Total:</span>
+                    <span className="font-mono font-bold text-[var(--text-primary)]">{counts.total}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-[#059669] dark:text-[#34D399]">
+                    <span>Published:</span>
+                    <span className="font-mono font-bold">{counts.published}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    <span>Draft:</span>
+                    <span className="font-mono font-bold">{counts.draft}</span>
+                </span>
+            </div>
 
             <div className={`${COMMON_UI.bentoCard} p-5`}>
                 <CommonDataGrid

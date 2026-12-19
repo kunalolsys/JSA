@@ -29,9 +29,10 @@ const FormConfigSchema = new mongoose.Schema(
     title: { type: String, required: true, trim: true },
     description: { type: String, default: "" },
     category: {
-      type: String,
-      enum: ["LEAD", "DEMO_BOOKING", "SUPPORT", "CAREER", "GENERAL"],
-      default: "LEAD",
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Category",
+      default: null,
+      index: true,
     },
     leadType: { type: String, default: "LEAD" },
     status: {
