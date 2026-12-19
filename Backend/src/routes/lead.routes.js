@@ -3,6 +3,7 @@ import * as c from "../controllers/lead.controller.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { checkPermission } from "../middlewares/rbac.middleware.js";
 import { upload } from "../middlewares/upload.middleware.js";
+import { verifyWebhookSecret } from "../middlewares/webhookAuth.middleware.js";
 const r = Router();
 r.get("/next-code", checkPermission("lead-create"), asyncHandler(c.nextCode));
 r.get(
@@ -24,5 +25,10 @@ r.patch(
   "/:id/restore",
   checkPermission("lead-restore"),
   asyncHandler(c.restore),
+);
+r.post(
+  "/webhook",
+  verifyWebhookSecret,
+  asyncHandler(c.ingestWebhook),
 );
 export default r;

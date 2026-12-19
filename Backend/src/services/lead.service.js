@@ -70,29 +70,43 @@ function extractWriteErrorReason(we) {
   );
 }
 
-export async function createLead(data, req) {
+export async function createLead(data, req = {}) {
   const code = await nextLeadCode();
+  const actorId = req?.user?._id || process.env.SYSTEM_USER_ID || null;
+
   const payload = {
     ...data,
     whatsappNumber: String(data.whatsappNumber || "").trim() || "N/A",
     designation: String(data.designation || "").trim() || "N/A",
     code,
-    createdBy: req.user._id,
+    ...(actorId ? { createdBy: actorId } : {}),
   };
+
   const lead = await Lead.create(payload);
-  await writeAudit({
-    req,
-    module: "leads",
-    entityType: "Lead",
-    entityId: lead._id,
-    action: "CREATE",
-    newValues: lead.toObject(),
-  });
+
+  if (req?.user?._id) {
+    await writeAudit({
+      req,
+      module: "leads",
+      entityType: "Lead",
+      entityId: lead._id,
+      action: "CREATE",
+      newValues: lead.toObject(),
+    });
+  }
+
   await notify({
     event: "LEAD_CREATED",
     subject: "New JSA CRM lead",
     message: `New lead ${lead.code}: ${lead.businessOwnerName || lead.companyName}`,
-  }).catch(() => {});
+  }).catch(() => { });
+
+  // Real-time UI push (agar Socket.IO app par attached hai)
+  const io = req?.app?.get?.("io");
+  if (io) {
+    io.emit("lead:created", lead.toObject());
+  }
+
   return lead;
 }
 
@@ -179,8 +193,8 @@ export async function importLeads(file, req) {
   if (!file) throw new ApiError(400, "Import file is required");
 
   // Drop old parallel array index if present in MongoDB
-  await Lead.collection.dropIndex("tags_1_categories_1").catch(() => {});
-  await Lead.syncIndexes().catch(() => {});
+  await Lead.collection.dropIndex("tags_1_categories_1").catch(() => { });
+  await Lead.syncIndexes().catch(() => { });
 
   try {
     const wb = xlsx.readFile(file.path, { raw: false });
@@ -431,7 +445,7 @@ export async function importLeads(file, req) {
       importId: history._id,
     };
   } finally {
-    fs.unlink(file.path, () => {});
+    fs.unlink(file.path, () => { });
   }
 }
 

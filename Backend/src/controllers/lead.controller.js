@@ -69,3 +69,30 @@ export const template = async (_req, res) => {
 
 export const restore = async (req, res) =>
   success(res, "Lead restored", await svc.restoreLead(req.params.id, req));
+
+export const ingestWebhook = async (req, res) => {
+  const b = req.body || {};
+
+  const normalizedData = {
+    source: b.source || "WEBHOOK",
+    leadType: String(b.leadType || b.lead_type || "LEAD").toUpperCase(),
+    businessOwnerName: b.businessOwnerName || b.name || b.fullName || "",
+    email: b.email || "",
+    whatsappNumber: b.whatsappNumber || b.whatsapp || b.phone || "N/A",
+    mobileNumber: b.mobileNumber || b.mobile || b.contactNo2 || "",
+    companyName: b.companyName || b.company || "",
+    designation: b.designation || "N/A",
+    descriptionOfBusiness:
+      b.descriptionOfBusiness || b.message || b.notes || "",
+    annualTurnover: b.annualTurnover || "",
+    gstNumber: b.gstNumber || "",
+    address: b.address || "",
+    city: b.city || "",
+    state: b.state || "",
+    country: b.country || "India",
+    leadStage: b.leadStage || "NEW",
+  };
+
+  const lead = await svc.createLead(normalizedData, req);
+  return success(res, "Lead received and created", lead, 201);
+};

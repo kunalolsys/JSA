@@ -10,6 +10,7 @@ import {
   Tag as TagIcon,
   Upload,
 } from "lucide-react";
+import { socket } from "@/lib/socket";
 import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import { MOCK_LEADS } from "@/lib/mockData";
@@ -154,13 +155,13 @@ export const LeadListPage: React.FC = () => {
       const query = q.trim().toLowerCase();
       const filtered = query
         ? MOCK_LEADS.filter(
-            (l) =>
-              l.businessOwnerName.toLowerCase().includes(query) ||
-              l.email.toLowerCase().includes(query) ||
-              l.whatsappNumber.toLowerCase().includes(query) ||
-              l.companyName.toLowerCase().includes(query) ||
-              l.code.toLowerCase().includes(query)
-          )
+          (l) =>
+            l.businessOwnerName.toLowerCase().includes(query) ||
+            l.email.toLowerCase().includes(query) ||
+            l.whatsappNumber.toLowerCase().includes(query) ||
+            l.companyName.toLowerCase().includes(query) ||
+            l.code.toLowerCase().includes(query)
+        )
         : MOCK_LEADS;
       const start = (targetPage - 1) * targetLimit;
       setLeads(filtered.slice(start, start + targetLimit));
@@ -174,7 +175,52 @@ export const LeadListPage: React.FC = () => {
       setLoading(false);
     }
   };
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (token) {
+      socket.auth = { token };
+    }
 
+    const handleLeadCreated = (newLead: any) => {
+      if (!newLead?._id) return;
+
+      // Agar search active hai toh filter match na hone par list bigaadne se bachein
+      if (search.trim()) {
+        toast.info(`New lead ${newLead.code || ""} received`);
+        return;
+      }
+
+      if (page === 1) {
+        setLeads((prev) => {
+          if (prev.some((item) => item._id === newLead._id)) return prev;
+          return [newLead, ...prev.slice(0, limit - 1)];
+        });
+        setMeta((prev) => {
+          const nextTotal = prev.totalRecords + 1;
+          return {
+            ...prev,
+            totalRecords: nextTotal,
+            totalPages: Math.max(1, Math.ceil(nextTotal / prev.limit)),
+          };
+        });
+      } else {
+        setMeta((prev) => ({
+          ...prev,
+          totalRecords: prev.totalRecords + 1,
+        }));
+      }
+
+      toast.success(`New lead: ${newLead.code || newLead.businessOwnerName || "Added"}`);
+    };
+
+    socket.connect();
+    socket.on("lead:created", handleLeadCreated);
+
+    return () => {
+      socket.off("lead:created", handleLeadCreated);
+      socket.disconnect();
+    };
+  }, [page, limit, search, toast]);
   useEffect(() => {
     const t = setTimeout(() => {
       setPage(1);
